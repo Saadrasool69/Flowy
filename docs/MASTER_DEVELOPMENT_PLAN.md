@@ -107,7 +107,9 @@ Do not import NewTube's entire application or its old root build blindly. Its re
 - [ ] Integrate supported stream fetching and storage handling.
 - [ ] Add quality selection up to 1080p only when available.
 - [x] Add background download queue, progress, cancellation, retry-on-network-failure and offline-file opening.
-- [ ] Add explicit pause/resume controls, completed-file cleanup and storage/integrity checks.
+- [x] Add pause/resume controls using WorkManager cancellation and resumable partial files when the same source format remains available.
+- [x] Add completed/failed/cancelled download deletion with app-private path validation.
+- [ ] Add storage-space preflight and end-to-end file integrity verification.
 - [ ] Verify downloaded media can be played offline.
 - [ ] Document provider restrictions; do not promise downloads where not supported.
 
@@ -184,3 +186,13 @@ A feature is done only when:
 - Exposed the connected account's playlist list in Library > Playlists, with loading, empty, error and retry states. Playlist item playback/navigation remains unfinished.
 - Confirmed the existing download implementation includes a WorkManager background queue, progress reporting, cancellation, bounded chunk fetching with retry behavior, 1080p resolver cap, and opening completed files for offline playback. Pause/resume controls, storage checks, integrity verification and deletion/cleanup UI remain unfinished.
 - Latest earlier CI run 47406452967 succeeded for commit 22a34b5fb4f79c45e5d36b69b151d853ac3ccfd1. Newer commits for track selection and playlist UI have been pushed; their CI result is not yet available at this update.
+
+
+## Final completion-pass update
+
+- Download library now exposes Pause, Resume/Retry, Cancel-equivalent pause, Delete, progress, completed-file opening and retry behavior. Resume relies on the existing range downloader and the stream resolver selecting the same format; if a provider changes the signed URL/format, the worker may need to restart or fail safely.
+- Completed download deletion validates the target path is inside Flow's app-specific Movies directory before deleting; it also cancels work and prunes finished WorkManager records.
+- Audio and subtitle selection dialogs are present on local, online and Shorts players.
+- Library exposes device videos, downloads and connected-account playlist listings. Playlist detail playback, history and saved/favorites persistence are not yet implemented.
+- Remaining major release blockers: MediaSessionService/background audio controls; persistent watch history and saved videos; playlist item navigation; full channel/creator screens and actions; robust Music/Live source validation; search filters/pagination; storage/integrity tests; physical-device playback and lifecycle tests; dependency/license/security review.
+- Build status: the track-selection commit and playlist UI commit have passed CI. CI for the newer download management commits is still running; do not treat the current HEAD as build-verified until the latest run completes.
