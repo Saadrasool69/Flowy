@@ -51,9 +51,11 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
+import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.TrackSelectionDialogBuilder
 import coil.compose.AsyncImage
 import com.saadrasool69.flow.downloads.FlowDownloadRepository
 import com.saadrasool69.flow.downloads.FlowDownloadWorker
@@ -697,6 +699,7 @@ private fun WatchVideo(title: String, uri: Uri, footer: String, onBack: () -> Un
             update = { it.player = player },
             modifier = Modifier.fillMaxWidth().weight(1f)
         )
+        TrackPickerControls(player, Modifier.fillMaxWidth().background(FlowSurface).padding(horizontal = 12.dp, vertical = 6.dp))
         Text(footer, color = Color.LightGray, modifier = Modifier.fillMaxWidth().background(FlowBackground).padding(14.dp), fontSize = 12.sp)
     }
 }
@@ -764,6 +767,9 @@ private fun WatchOnlineVideo(
                     update = { it.player = player },
                     modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
                 )
+            }
+            item {
+                TrackPickerControls(player, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
             }
             item {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
@@ -989,6 +995,8 @@ private fun WatchShortsVideo(
             Modifier.align(Alignment.BottomStart).fillMaxWidth()
                 .background(Color.Black.copy(alpha = 0.35f)).padding(18.dp)
         ) {
+            TrackPickerControls(player, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
             Text(video.title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 3)
             Spacer(Modifier.height(4.dp))
             Text(video.channelTitle ?: "", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
@@ -1065,6 +1073,20 @@ private fun DownloadList(
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun TrackPickerControls(player: ExoPlayer, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(onClick = {
+            TrackSelectionDialogBuilder(context, "Audio track", player, C.TRACK_TYPE_AUDIO).build().show()
+        }) { Text("Audio") }
+        OutlinedButton(onClick = {
+            TrackSelectionDialogBuilder(context, "Subtitles", player, C.TRACK_TYPE_TEXT).build().show()
+        }) { Text("Subtitles") }
     }
 }
 
