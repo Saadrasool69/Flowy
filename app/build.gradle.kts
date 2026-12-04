@@ -11,6 +11,8 @@ android {
         targetSdk = 35
         versionCode = 3
         versionName = "0.3.0"
+        // Target the 64-bit Infinix Hot 50i and avoid packaging unused ABIs.
+        ndk { abiFilters += "arm64-v8a" }
     }
     buildFeatures { compose = true }
     compileOptions {
