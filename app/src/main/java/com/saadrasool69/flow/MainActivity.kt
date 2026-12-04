@@ -79,6 +79,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import java.io.File
 
 private val FlowBackground = Color(0xFF0B0D12)
@@ -317,7 +318,7 @@ remove shorts state    var feed by remember { mutableStateOf<List<FlowVideo>>(em
         streamLoading = true
         scope.launch {
             try {
-                val resolved = streamResolver.resolve(video)
+                val resolved = withTimeout(30_000) { streamResolver.resolve(video) }
                 if (onlineVideo?.id == video.id) {
                     stream = resolved
                     libraryStore.addToHistory(video)
