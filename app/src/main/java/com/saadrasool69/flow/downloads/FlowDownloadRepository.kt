@@ -90,7 +90,7 @@ class FlowDownloadWorker(
             else Result.failure(workDataOf(KEY_TITLE to title, KEY_ERROR to "The stream link expired or was refused. Retry the download."))
         } catch (error: Exception) {
             if (runAttemptCount < MAX_RETRIES) Result.retry()
-            else Result.failure(workDataOf(KEY_TITLE to title, KEY_ERROR to (error.message ?: "Download failed"))
+            else Result.failure(workDataOf(KEY_TITLE to title, KEY_ERROR to (error.message ?: "Download failed")))
         }
     }
 
