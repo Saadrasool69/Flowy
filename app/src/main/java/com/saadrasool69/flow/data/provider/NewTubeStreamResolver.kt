@@ -1,16 +1,20 @@
 package com.saadrasool69.flow.data.provider
 
+import android.content.Context
+import android.net.Uri
 import com.saadrasool69.flow.data.model.FlowVideo
 import com.liskovsoft.mediaserviceinterfaces.data.MediaFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
- * Resolves only stream types the current Media3 player can consume directly.
- * SABR-only streams require NewTube's dedicated SABR Media3 data-source integration
- * and are deliberately not misreported as ordinary DASH/HLS URLs.
+ * Resolves NewTube playback metadata into Media3-consumable sources.
+ * NewTube's generated MPD is used for adaptive DASH formats without a manifest URL.
  */
-class NewTubeStreamResolver : StreamResolver {
+class NewTubeStreamResolver(context: Context) : StreamResolver {
+    private val appContext = context.applicationContext
+
     override suspend fun resolve(video: FlowVideo): ResolvedStream = withContext(Dispatchers.IO) {
         val info = NewTubeRuntime.serviceManager().mediaItemService.getFormatInfo(video.id)
             ?: error("No playback information was returned for this video.")
@@ -29,10 +33,28 @@ class NewTubeStreamResolver : StreamResolver {
                 mimeType = "application/dash+xml",
                 title = info.title ?: video.title
             )
+            info.containsDashFormats() -> {
+                val manifest = info.createMpdStream()
+                    ?: error("NewTube could not generate the DASH manifest.")
+                val file = File.createTempFile("flow-" + video.id + "-", ".mpd", appContext.cacheDir)
+                try {
+                    file.outputStream().use { output -> manifest.use { input -> input.copyTo(output) } }
+                } catch (error: Exception) {
+                    file.delete()
+                    throw error
+                }
+                ResolvedStream(
+                    uri = Uri.fromFile(file).toString(),
+                    mimeType = "application/dash+xml",
+                    title = info.title ?: video.title,
+                    cleanupPath = file.absolutePath
+                )
+            }
             else -> {
                 val formats = (info.urlFormats.orEmpty() + info.adaptiveFormats.orEmpty())
-                val selected = formats.firstOrNull { !it.url.isNullOrBlank() && it.formatType != MediaFormat.FORMAT_TYPE_SABR }
-                    ?: error("No directly playable stream is available. This video may require SABR playback.")
+                val selected = formats.firstOrNull {
+                    !it.url.isNullOrBlank() && it.formatType != MediaFormat.FORMAT_TYPE_SABR
+                } ?: error("No directly playable stream is available. This video may require the optional SABR source.")
                 ResolvedStream(
                     uri = selected.url,
                     mimeType = selected.mimeType,
