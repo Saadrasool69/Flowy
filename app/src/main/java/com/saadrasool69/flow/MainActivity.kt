@@ -185,7 +185,9 @@ private fun FlowApp() {
         streamLoading = true
         scope.launch {
             try {
-                stream = streamResolver.resolve(video)
+                val resolved = streamResolver.resolve(video)
+                if (onlineVideo?.id == video.id) stream = resolved
+                else resolved.cleanupPath?.let { File(it).delete() }
             } catch (error: Exception) {
                 streamError = error.message ?: "Could not resolve this video."
             } finally {
