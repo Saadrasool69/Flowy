@@ -89,14 +89,14 @@ Do not import NewTube's entire application or its old root build blindly. Its re
 - [ ] Integrate a supported service/resolver behind repository interfaces.
 - [ ] Implement search, metadata, channel pages, feeds and pagination.
 - [ ] Implement account sign-in and secure token storage.
-- [ ] Load subscriptions and playlists from the authorized account.
+- [x] Add account adapter for subscriptions and playlists; expose playlist listing in Library (live account verification pending).
 - [ ] Add graceful handling for service changes, rate limits and unavailable content.
 
 **Exit:** real online results and authorized account data are visible and refresh correctly.
 
 ### Phase 4 — Streaming player
 - [ ] Resolve real source formats and attach them to Media3.
-- [ ] Add audio/subtitle selection and language labels.
+- [x] Add audio/subtitle track selection dialogs (stream/device verification pending).
 - [ ] Add orientation/fullscreen, PiP if stable, and background playback.
 - [ ] Add MediaSession notification and headset/Bluetooth controls.
 - [ ] Test network changes, stream expiry, retries and lifecycle transitions.
@@ -106,7 +106,8 @@ Do not import NewTube's entire application or its old root build blindly. Its re
 ### Phase 5 — Downloads
 - [ ] Integrate supported stream fetching and storage handling.
 - [ ] Add quality selection up to 1080p only when available.
-- [ ] Add queue, progress, pause/resume, cancel, retry and cleanup.
+- [x] Add background download queue, progress, cancellation, retry-on-network-failure and offline-file opening.
+- [ ] Add explicit pause/resume controls, completed-file cleanup and storage/integrity checks.
 - [ ] Verify downloaded media can be played offline.
 - [ ] Document provider restrictions; do not promise downloads where not supported.
 
@@ -175,3 +176,11 @@ A feature is done only when:
 - Added `docs/ONLINE_SERVICE_ADAPTER_DESIGN.md` with the adapter integration sequence and limitations.
 - NewTube service source inspection confirms the online service manager is backed by a large Java service graph. The current `youtubeapi` module directly depends on `:sharedutils`, `:mediaserviceinterfaces`, Retrofit/Gson/JSONPath, Cronet, RxJava, WebKit, NanoJSON and `:j2v8`. This validates that importing only `youtubeapi` or copying a single service class would not compile.
 - The provider-neutral contracts are committed, but no remote provider is wired yet. The CI run for the latest adapter commit is still running; wait for its final result before marking it build-verified.
+
+
+## Progress update — playback controls and account library
+
+- Added audio-track and subtitle-track selection dialogs to local playback, online watch playback and Shorts playback. Availability depends on tracks actually present in the selected stream; this has not yet been verified on a physical device.
+- Exposed the connected account's playlist list in Library > Playlists, with loading, empty, error and retry states. Playlist item playback/navigation remains unfinished.
+- Confirmed the existing download implementation includes a WorkManager background queue, progress reporting, cancellation, bounded chunk fetching with retry behavior, 1080p resolver cap, and opening completed files for offline playback. Pause/resume controls, storage checks, integrity verification and deletion/cleanup UI remain unfinished.
+- Latest earlier CI run 47406452967 succeeded for commit 22a34b5fb4f79c45e5d36b69b151d853ac3ccfd1. Newer commits for track selection and playlist UI have been pushed; their CI result is not yet available at this update.
