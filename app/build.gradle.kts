@@ -4,7 +4,7 @@ plugins {
 }
 android {
     namespace = "com.saadrasool69.flow"
-    compileSdk = 37
+    compileSdk = 36
     defaultConfig {
         applicationId = "com.saadrasool69.flow"
         minSdk = 24
