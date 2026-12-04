@@ -139,7 +139,8 @@ class FlowDownloadWorker(
 }
 
 class FlowDownloadRepository(context: Context) {
-    private val workManager = WorkManager.getInstance(context.applicationContext)
+    private val appContext = context.applicationContext
+    private val workManager = WorkManager.getInstance(appContext)
 
     fun enqueue(video: FlowVideo): UUID {
         val request = OneTimeWorkRequestBuilder<FlowDownloadWorker>()
@@ -167,4 +168,37 @@ class FlowDownloadRepository(context: Context) {
     fun cancel(id: UUID) {
         workManager.cancelWorkById(id)
     }
+
+    suspend fun delete(info: WorkInfo): Boolean = withContext(Dispatchers.IO) {
+        workManager.cancelWorkById(info.id).result.get()
+        val path = info.outputData.getString(FlowDownloadWorker.KEY_OUTPUT_PATH)
+        val root = File(
+            contextMoviesDirectory(),
+            ""
+        ).canonicalFile
+        val file = path?.let { File(it).canonicalFile }
+        val safe = file != null && file.path.startsWith(root.path + File.separator)
+        val removed = if (safe && file!!.exists()) file.delete() else safe
+        workManager.pruneWork().result.get()
+        removed
+    }
+
+    fun retry(info: WorkInfo): UUID {
+        val input = info.progress.takeIf { it.keyValueMap.isNotEmpty() } ?: info.tags.let { info.inputData }
+        val request = OneTimeWorkRequestBuilder<FlowDownloadWorker>()
+            .setInputData(info.inputData)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .addTag(FlowDownloadWorker.TAG)
+            .build()
+        workManager.enqueueUniqueWork(
+            "flow-download-" + info.inputData.getString(FlowDownloadWorker.KEY_VIDEO_ID),
+            ExistingWorkPolicy.REPLACE,
+            request
+        )
+        return request.id
+    }
+
+    private fun contextMoviesDirectory(): File =
+        File(appContext.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: File(appContext.filesDir, "Movies"), "")
 }
