@@ -511,11 +511,14 @@ private fun LocalVideoRow(video: DeviceVideo, onClick: () -> Unit) {
 }
 
 @Composable
-private fun WatchVideo(title: String, uri: Uri, footer: String, onBack: () -> Unit) {
+private fun WatchVideo(title: String, uri: Uri, footer: String, onBack: () -> Unit, mimeType: String? = null) {
     val context = LocalContext.current
     val player = remember(uri) {
         ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(uri))
+            val item = MediaItem.Builder().setUri(uri).apply {
+                if (!mimeType.isNullOrBlank()) setMimeType(mimeType)
+            }.build()
+            setMediaItem(item)
             prepare()
             playWhenReady = true
         }
@@ -541,18 +544,13 @@ private fun WatchVideo(title: String, uri: Uri, footer: String, onBack: () -> Un
 
 @Composable
 private fun WatchOnlineVideo(video: FlowVideo, stream: ResolvedStream, onBack: () -> Unit) {
-    val context = LocalContext.current
-    val player = remember(stream.uri) {
-        ExoPlayer.Builder(context).build().apply {
-            val builder = MediaItem.Builder().setUri(stream.uri)
-            if (!stream.mimeType.isNullOrBlank()) builder.setMimeType(stream.mimeType)
-            setMediaItem(builder.build())
-            prepare()
-            playWhenReady = true
-        }
-    }
-    DisposableEffect(player) { onDispose { player.release() } }
-    WatchVideo(video.title, Uri.parse(stream.uri), "Online stream • " + (stream.mimeType ?: "direct"), onBack)
+    WatchVideo(
+        title = video.title,
+        uri = Uri.parse(stream.uri),
+        footer = "Online stream • " + (stream.mimeType ?: "direct"),
+        onBack = onBack,
+        mimeType = stream.mimeType
+    )
 }
 
 @Composable
