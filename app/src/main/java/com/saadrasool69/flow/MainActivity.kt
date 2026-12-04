@@ -50,6 +50,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.MediaMetadata
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -405,6 +406,7 @@ remove shorts state    var feed by remember { mutableStateOf<List<FlowVideo>>(em
                     video = onlineVideo!!,
                     stream = stream!!,
                     details = watchDetails,
+                    onRetry = ::openOnlineVideo,
                     related = relatedVideos,
                     onBack = { onlineVideo = null; stream = null },
                     onVideoClick = ::openOnlineVideo,
@@ -1033,6 +1035,7 @@ private fun WatchOnlineVideo(
     video: FlowVideo,
     stream: ResolvedStream,
     details: FlowWatchDetails?,
+    onRetry: (FlowVideo) -> Unit,
     related: List<FlowVideo>,
     onBack: () -> Unit,
     onVideoClick: (FlowVideo) -> Unit,
@@ -1052,6 +1055,7 @@ private fun WatchOnlineVideo(
     var likeBusy by remember { mutableStateOf(false) }
     var likeError by remember { mutableStateOf<String?>(null) }
     val player = rememberFlowMediaController()
+    var playbackError by remember(video.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(player, stream.uri, stream.mimeType) {
         player?.let {
             val builder = MediaItem.Builder().setUri(stream.uri)
@@ -1067,6 +1071,18 @@ private fun WatchOnlineVideo(
             it.prepare()
             it.playWhenReady = true
         }
+    }
+    DisposableEffect(player, video.id) {
+        val listener = object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                playbackError = error.errorCodeName + ": " + (error.message ?: "Playback failed.")
+            }
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) playbackError = null
+            }
+        }
+        player?.addListener(listener)
+        onDispose { player?.removeListener(listener) }
     }
     LaunchedEffect(details?.isSubscribed) {
         if (details != null) subscribed = details.isSubscribed
@@ -1087,19 +1103,36 @@ private fun WatchOnlineVideo(
         }
         LazyColumn(Modifier.fillMaxSize()) {
             item {
-                if (player != null) {
-                    AndroidView(
-                        factory = { viewContext -> PlayerView(viewContext).apply {
-                            this.player = player
-                            useController = true
-                            setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-                        } },
-                        update = { it.player = player },
-                        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                    )
-                } else {
-                    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (player != null) {
+                        AndroidView(
+                            factory = { viewContext -> PlayerView(viewContext).apply {
+                                this.player = player
+                                useController = true
+                                setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                                setControllerShowTimeoutMs(3500)
+                            } },
+                            update = { it.player = player },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
                         CircularProgressIndicator(color = FlowAccent)
+                    }
+                    if (playbackError != null) {
+                        Column(
+                            Modifier.align(Alignment.Center).fillMaxWidth().padding(20.dp)
+                                .background(Color(0xEE171B24), RoundedCornerShape(14.dp)).padding(16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("This video could not start", fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(6.dp))
+                            Text(playbackError!!, color = Color.LightGray, fontSize = 11.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(10.dp))
+                            Button(onClick = { onRetry(video) }) { Text("Resolve and retry") }
+                        }
                     }
                 }
             }
