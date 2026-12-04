@@ -975,7 +975,7 @@ private fun AccountScreen(
         Text("Online services: NewTube MediaServiceCore", color = Color.LightGray, modifier = Modifier.padding(top = 4.dp))
         Text("Downloads: background queue, progress, cancel and offline playback.", color = Color.LightGray, modifier = Modifier.padding(top = 4.dp))
         Text("Audio and subtitle track selectors are available when the stream provides those tracks.", color = Color.LightGray, modifier = Modifier.padding(top = 4.dp))
-        Text("Full background playback controls are still in progress.", color = Color.LightGray, modifier = Modifier.padding(top = 4.dp))
+        Text("Background playback uses MediaSession with notification, lock-screen and headset controls.", color = Color.LightGray, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
