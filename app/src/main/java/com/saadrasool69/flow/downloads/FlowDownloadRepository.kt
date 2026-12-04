@@ -27,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
+import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 class FlowDownloadWorker(
@@ -157,7 +158,9 @@ class FlowDownloadRepository(context: Context) {
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .addTag(FlowDownloadWorker.TAG)
+            .addTag("flow_video_id:" + video.id)
             .build()
+        saveInput(request.id, video)
         workManager.enqueueUniqueWork("flow-download-" + video.id, ExistingWorkPolicy.KEEP, request)
         return request.id
     }
@@ -172,6 +175,7 @@ class FlowDownloadRepository(context: Context) {
     suspend fun delete(info: WorkInfo): Boolean = withContext(Dispatchers.IO) {
         workManager.cancelWorkById(info.id).result.get()
         val path = info.outputData.getString(FlowDownloadWorker.KEY_OUTPUT_PATH)
+        val videoId = info.tags.firstOrNull { it.startsWith("flow_video_id:") }?.substringAfter("flow_video_id:")
         val root = File(
             contextMoviesDirectory(),
             ""
@@ -179,23 +183,73 @@ class FlowDownloadRepository(context: Context) {
         val file = path?.let { File(it).canonicalFile }
         val safe = file != null && file.path.startsWith(root.path + File.separator)
         val removed = if (safe && file!!.exists()) file.delete() else safe
+        if (!videoId.isNullOrBlank()) workManager.cancelUniqueWork("flow-download-" + videoId).result.get()
+        appContext.getSharedPreferences("flow_download_inputs", Context.MODE_PRIVATE)
+            .edit().remove(info.id.toString()).apply()
         workManager.pruneWork().result.get()
         removed
     }
 
     fun retry(info: WorkInfo): UUID {
+        val input = loadInput(info)
+        val videoId = input.getString(FlowDownloadWorker.KEY_VIDEO_ID)
+            ?: info.tags.firstOrNull { it.startsWith("flow_video_id:") }?.substringAfter("flow_video_id:")
+            ?: error("The original download details are no longer available.")
         val request = OneTimeWorkRequestBuilder<FlowDownloadWorker>()
-            .setInputData(info.inputData)
+            .setInputData(input)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .addTag(FlowDownloadWorker.TAG)
+            .addTag("flow_video_id:" + videoId)
             .build()
+        saveInput(request.id, input)
         workManager.enqueueUniqueWork(
-            "flow-download-" + info.inputData.getString(FlowDownloadWorker.KEY_VIDEO_ID),
+            "flow-download-" + videoId,
             ExistingWorkPolicy.REPLACE,
             request
         )
         return request.id
+    }
+
+    private fun saveInput(id: UUID, video: FlowVideo) {
+        val json = JSONObject()
+            .put(FlowDownloadWorker.KEY_VIDEO_ID, video.id)
+            .put(FlowDownloadWorker.KEY_TITLE, video.title)
+            .put(FlowDownloadWorker.KEY_CHANNEL_ID, video.channelId ?: "")
+            .put(FlowDownloadWorker.KEY_CHANNEL_TITLE, video.channelTitle ?: "")
+            .put(FlowDownloadWorker.KEY_THUMBNAIL, video.thumbnailUrl ?: "")
+            .put(FlowDownloadWorker.KEY_DURATION, video.durationMs ?: 0L)
+        appContext.getSharedPreferences("flow_download_inputs", Context.MODE_PRIVATE)
+            .edit().putString(id.toString(), json.toString()).apply()
+    }
+
+    private fun saveInput(id: UUID, data: Data) {
+        val json = JSONObject()
+            .put(FlowDownloadWorker.KEY_VIDEO_ID, data.getString(FlowDownloadWorker.KEY_VIDEO_ID) ?: "")
+            .put(FlowDownloadWorker.KEY_TITLE, data.getString(FlowDownloadWorker.KEY_TITLE) ?: "Flow video")
+            .put(FlowDownloadWorker.KEY_CHANNEL_ID, data.getString(FlowDownloadWorker.KEY_CHANNEL_ID) ?: "")
+            .put(FlowDownloadWorker.KEY_CHANNEL_TITLE, data.getString(FlowDownloadWorker.KEY_CHANNEL_TITLE) ?: "")
+            .put(FlowDownloadWorker.KEY_THUMBNAIL, data.getString(FlowDownloadWorker.KEY_THUMBNAIL) ?: "")
+            .put(FlowDownloadWorker.KEY_DURATION, data.getLong(FlowDownloadWorker.KEY_DURATION, 0L))
+        appContext.getSharedPreferences("flow_download_inputs", Context.MODE_PRIVATE)
+            .edit().putString(id.toString(), json.toString()).apply()
+    }
+
+    private fun loadInput(info: WorkInfo): Data {
+        val json = try {
+            JSONObject(appContext.getSharedPreferences("flow_download_inputs", Context.MODE_PRIVATE)
+                .getString(info.id.toString(), "{}"))
+        } catch (_: Exception) { JSONObject() }
+        val videoId = info.tags.firstOrNull { it.startsWith("flow_video_id:") }?.substringAfter("flow_video_id:")
+            ?: json.optString(FlowDownloadWorker.KEY_VIDEO_ID)
+        return workDataOf(
+            FlowDownloadWorker.KEY_VIDEO_ID to videoId,
+            FlowDownloadWorker.KEY_TITLE to json.optString(FlowDownloadWorker.KEY_TITLE, "Flow video"),
+            FlowDownloadWorker.KEY_CHANNEL_ID to json.optString(FlowDownloadWorker.KEY_CHANNEL_ID).ifBlank { null },
+            FlowDownloadWorker.KEY_CHANNEL_TITLE to json.optString(FlowDownloadWorker.KEY_CHANNEL_TITLE).ifBlank { null },
+            FlowDownloadWorker.KEY_THUMBNAIL to json.optString(FlowDownloadWorker.KEY_THUMBNAIL).ifBlank { null },
+            FlowDownloadWorker.KEY_DURATION to json.optLong(FlowDownloadWorker.KEY_DURATION, 0L)
+        )
     }
 
     private fun contextMoviesDirectory(): File =
