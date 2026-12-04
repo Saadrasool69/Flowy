@@ -60,7 +60,9 @@ Do not import NewTube's entire application or its old root build blindly. Its re
 - [x] Verify NewTube's player stack and submodule references.
 - [x] Record known YouTube API / unofficial resolver limitations.
 - [x] Publish NewTube technology integration plan.
-- [ ] Inspect all candidate service modules and their licenses/dependency requirements.
+- [x] Inspect candidate service-module entry points and top-level licenses.
+- [x] Confirm the current Flow/Compose foundation and Media3 dependency line.
+- [ ] Audit every transitive dependency and source file before importing service modules.
 - [ ] Lock architecture and dependency versions before service integration.
 
 **Exit:** architecture document, dependency matrix and licensing notes reviewed.
@@ -146,3 +148,12 @@ A feature is done only when:
 - Removing Flow-inserted ads is within Flow's control; removing advertisements served by an external service cannot be promised.
 - NewTube and its submodules have separate code/dependency/license obligations. Audit each before copying or shipping.
 - The user must supply any OAuth client configuration/secrets through secure configuration, never as committed repository files.
+
+## Audit update — service module compatibility
+
+- NewTube includes `SharedModules` and `MediaServiceCore` by applying their `core_settings.gradle` files from the NewTube root build. These are not simply drop-in Maven dependencies.
+- The inspected top-level licenses for both submodules are MIT; their copyright/permission notices must be retained when code is reused. This is not a substitute for auditing their dependencies and any separately licensed integrations.
+- The standalone `SharedModules/build.gradle` still declares AGP 3.1.0, and standalone `MediaServiceCore/build.gradle` declares AGP 3.3.1 / Gradle 5.4.1. NewTube's root build supplies a newer root toolchain and shared constants, so importing either submodule as an independent Gradle build into Flow would be the wrong approach.
+- `MediaServiceCore` includes `:mediaserviceinterfaces` and `:youtubeapi`; it also expects `SharedModules`. A narrow source-module integration or compatibility port must be prepared and built under Flow's root toolchain.
+- Phase 1 now contains a first real local-media path: MediaStore video discovery and Media3 ExoPlayer playback. This is independent of online YouTube service resolution and can be tested without account credentials.
+- The current GitHub CI workflow run for the latest player commit has not yet been returned by the workflow-run lookup; therefore the new code is **not yet build-verified**. Physical-device playback is also pending.
