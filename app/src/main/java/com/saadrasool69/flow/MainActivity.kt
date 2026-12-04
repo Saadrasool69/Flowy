@@ -125,6 +125,7 @@ private fun FlowApp() {
     var activeSearch by remember { mutableStateOf("") }
     var localVideo by remember { mutableStateOf<DeviceVideo?>(null) }
     var onlineVideo by remember { mutableStateOf<FlowVideo?>(null) }
+    var miniVideo by remember { mutableStateOf<FlowVideo?>(null) }
     var stream by remember { mutableStateOf<ResolvedStream?>(null) }
     var streamLoading by remember { mutableStateOf(false) }
     var streamError by remember { mutableStateOf<String?>(null) }
@@ -312,6 +313,7 @@ private fun FlowApp() {
     }
 
     fun openOnlineVideo(video: FlowVideo) {
+        miniVideo = video
         libraryStore.addToHistory(video)
         watchHistory = libraryStore.getHistory()
         shortsMode = selectedTab == "Shorts" || video.isShort
@@ -481,7 +483,15 @@ private fun FlowApp() {
                         }
                     },
                     bottomBar = {
-                        NavigationBar(containerColor = FlowSurface) {
+                        Column {
+                            if (onlineVideo == null && miniVideo != null) {
+                                MiniPlayerBar(
+                                    video = miniVideo!!,
+                                    onOpen = { openOnlineVideo(miniVideo!!) },
+                                    onClose = { miniVideo = null }
+                                )
+                            }
+                            NavigationBar(containerColor = FlowSurface) {
                             listOf(
                                 Triple("Home", Icons.Default.Home, "Home"),
                                 Triple("Shorts", Icons.Default.PlayArrow, "Shorts"),
@@ -495,6 +505,7 @@ private fun FlowApp() {
                                     icon = { Icon(icon, contentDescription = label) },
                                     label = { Text(label, maxLines = 1) }
                                 )
+                            }
                             }
                         }
                     }
@@ -713,6 +724,39 @@ private fun FlowApp() {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MiniPlayerBar(
+    video: FlowVideo,
+    onOpen: () -> Unit,
+    onClose: () -> Unit
+) {
+    val player = rememberFlowMediaController()
+    var playing by remember { mutableStateOf(player?.isPlaying == true) }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+        }
+        player?.addListener(listener)
+        onDispose { player?.removeListener(listener) }
+    }
+    Row(
+        Modifier.fillMaxWidth().background(Color(0xFF202A3A)).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f).clickable(onClick = onOpen)) {
+            Text(video.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+            Text(video.channelTitle ?: "Now playing", color = Color.LightGray, fontSize = 11.sp)
+        }
+        Text(
+            if (playing) "Pause" else "Play",
+            modifier = Modifier.clickable { player?.playWhenReady = !(player?.playWhenReady ?: false) }.padding(10.dp),
+            color = FlowAccent,
+            fontWeight = FontWeight.Bold
+        )
+        Text("×", modifier = Modifier.clickable(onClick = onClose).padding(8.dp), color = Color.LightGray)
     }
 }
 
