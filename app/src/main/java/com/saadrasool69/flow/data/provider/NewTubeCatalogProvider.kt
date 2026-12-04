@@ -41,9 +41,9 @@ class NewTubeCatalogProvider : ContentCatalogProvider {
 
     override suspend fun getRelatedVideos(videoId: String, pageToken: String?): VideoPage =
         withContext(Dispatchers.IO) {
-            // Related rows are supplied by the watch-next service, not by a generic
-            // catalogue continuation. They are integrated in the watch-screen milestone.
-            VideoPage(emptyList())
+            if (pageToken != null) return@withContext continuePage(pageToken)
+            val metadata = NewTubeRuntime.serviceManager().mediaItemService.getMetadata(videoId)
+            mapGroups(metadata?.suggestions.orEmpty())
         }
 
     override suspend fun getShorts(pageToken: String?): VideoPage =
