@@ -135,6 +135,8 @@ private fun FlowApp() {
     var relatedVideos by remember { mutableStateOf<List<FlowVideo>>(emptyList()) }
     var watchDetails by remember { mutableStateOf<FlowWatchDetails?>(null) }
     var feedLoading by remember { mutableStateOf(false) }
+    var feedLoadingMore by remember { mutableStateOf(false) }
+    var feedNextPageToken by remember { mutableStateOf<String?>(null) }
     var feedError by remember { mutableStateOf<String?>(null) }
     var signedIn by remember { mutableStateOf(NewTubeRuntime.isSignedIn()) }
     var signInCode by remember { mutableStateOf<String?>(null) }
@@ -229,6 +231,7 @@ private fun FlowApp() {
         val onlineTabs = listOf("Home", "Shorts", "Subscriptions", "Music", "Live")
         if (!signedIn || selectedTab !in onlineTabs) {
             feed = emptyList()
+            feedNextPageToken = null
             return@LaunchedEffect
         }
         feedLoading = true
@@ -243,6 +246,7 @@ private fun FlowApp() {
                 else -> repository.home()
             }
             feed = page.items
+            feedNextPageToken = page.nextPageToken
             // Warm the first few visible items before a tap. NewTube's speculative path
             // populates its short-lived format cache without disturbing active playback.
             val warmCount = if (selectedTab == "Shorts") 5 else 2
@@ -261,6 +265,30 @@ private fun FlowApp() {
 
     DisposableEffect(Unit) {
         onDispose { signInDisposable?.dispose() }
+    }
+
+    fun loadMoreFeed() {
+        val token = feedNextPageToken ?: return
+        if (feedLoadingMore || feedLoading) return
+        scope.launch {
+            feedLoadingMore = true
+            try {
+                val page = when {
+                    activeSearch.isNotBlank() && selectedTab == "Home" -> repository.search(activeSearch, token)
+                    selectedTab == "Shorts" -> repository.shorts(token)
+                    selectedTab == "Subscriptions" -> repository.subscriptions(token)
+                    selectedTab == "Music" -> repository.music(token)
+                    selectedTab == "Live" -> repository.live(token)
+                    else -> repository.home(token)
+                }
+                feed = (feed + page.items).distinctBy { it.id }
+                feedNextPageToken = page.nextPageToken
+            } catch (error: Exception) {
+                feedError = error.message ?: "Could not load more videos."
+            } finally {
+                feedLoadingMore = false
+            }
+        }
     }
 
     fun openOnlineVideo(video: FlowVideo) {
@@ -440,18 +468,34 @@ private fun FlowApp() {
                                 if (!signedIn) {
                                     OnlineSignInPanel(signInCode, signInMessage, ::beginSignIn, ::openActivationPage)
                                 } else {
-                                    OnlineFeed(feed, feedLoading, feedError, "No videos were returned.", ::openOnlineVideo) {
-                                        activeSearch = searchQuery.trim()
-                                    }
+                                    OnlineFeed(
+                                        videos = feed,
+                                        loading = feedLoading,
+                                        error = feedError,
+                                        emptyMessage = "No videos were returned.",
+                                        onVideoClick = ::openOnlineVideo,
+                                        onRefresh = { activeSearch = searchQuery.trim() },
+                                        hasMore = feedNextPageToken != null,
+                                        loadingMore = feedLoadingMore,
+                                        onLoadMore = ::loadMoreFeed
+                                    )
                                 }
                             }
                             "Shorts", "Subscriptions", "Music", "Live" -> {
                                 if (!signedIn) {
                                     OnlineSignInPanel(signInCode, signInMessage, ::beginSignIn, ::openActivationPage)
                                 } else {
-                                    OnlineFeed(feed, feedLoading, feedError, "No items are available in this section.", ::openOnlineVideo) {
-                                        activeSearch = ""
-                                    }
+                                    OnlineFeed(
+                                        videos = feed,
+                                        loading = feedLoading,
+                                        error = feedError,
+                                        emptyMessage = "No items are available in this section.",
+                                        onVideoClick = ::openOnlineVideo,
+                                        onRefresh = { activeSearch = "" },
+                                        hasMore = feedNextPageToken != null,
+                                        loadingMore = feedLoadingMore,
+                                        onLoadMore = ::loadMoreFeed
+                                    )
                                 }
                             }
                             "Library" -> {
@@ -687,7 +731,10 @@ private fun OnlineFeed(
     error: String?,
     emptyMessage: String,
     onVideoClick: (FlowVideo) -> Unit,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
+    hasMore: Boolean,
+    loadingMore: Boolean,
+    onLoadMore: () -> Unit
 ) {
     when {
         loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -722,6 +769,18 @@ private fun OnlineFeed(
             }
             items(videos, key = { it.id }) { video ->
                 OnlineVideoRow(video) { onVideoClick(video) }
+            }
+            if (hasMore) {
+                item {
+                    OutlinedButton(
+                        onClick = onLoadMore,
+                        enabled = !loadingMore,
+                        modifier = Modifier.fillMaxWidth().padding(16.dp)
+                    ) {
+                        if (loadingMore) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        else Text("Load more")
+                    }
+                }
             }
         }
     }
