@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Environment
+import android.os.StatFs
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.work.BackoffPolicy
@@ -59,6 +60,10 @@ class FlowDownloadWorker(
             if (!directory.exists()) directory.mkdirs()
             val safeTitle = title.replace(Regex("[^A-Za-z0-9._-]+"), "_").trim('_').take(70).ifBlank { "FlowVideo" }
             val file = File(directory, safeTitle + "_" + videoId + "_" + source.itag + "." + extension)
+            val availableBytes = StatFs(directory.absolutePath).availableBytes
+            if (source.contentLength > 0 && availableBytes < source.contentLength + MIN_FREE_SPACE_BYTES) {
+                error("Not enough free storage to download this video safely.")
+            }
 
             setForeground(createForegroundInfo(title, 0))
             setProgress(workDataOf(KEY_TITLE to title))
@@ -70,11 +75,17 @@ class FlowDownloadWorker(
                     expectedLength = source.contentLength,
                     userAgent = source.userAgent
                 ) { downloaded, total ->
+                    val percent = if (total > 0) ((downloaded * 100) / total).toInt().coerceIn(0, 100) else 0
                     setProgressAsync(workDataOf(KEY_TITLE to title, KEY_BYTES to downloaded, KEY_TOTAL to total))
+                    setForegroundAsync(createForegroundInfo(title, percent))
                     !isStopped
                 }
             }
             if (isStopped) return Result.failure()
+            if (source.contentLength > 0 && bytes < source.contentLength) {
+                error("The downloaded file is incomplete. Retry to continue the download.")
+            }
+            if (!file.exists() || file.length() <= 0L) error("The downloaded file is empty.")
             Result.success(
                 workDataOf(
                     KEY_TITLE to title,
@@ -136,6 +147,7 @@ class FlowDownloadWorker(
         private const val CHANNEL_ID = "flow_downloads"
         private const val NOTIFICATION_ID = 7402
         private const val MAX_RETRIES = 4
+        private const val MIN_FREE_SPACE_BYTES = 20L * 1024L * 1024L
     }
 }
 
