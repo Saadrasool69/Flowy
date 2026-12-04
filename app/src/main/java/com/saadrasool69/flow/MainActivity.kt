@@ -53,6 +53,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.saadrasool69.flow.downloads.FlowDownloadRepository
@@ -723,6 +724,11 @@ private fun WatchOnlineVideo(
             .setAllowCrossProtocolRedirects(true)
         ExoPlayer.Builder(context)
             .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
+            .setLoadControl(
+                DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(15_000, 45_000, 500, 1_000)
+                    .build()
+            )
             .build().apply {
             val builder = MediaItem.Builder().setUri(stream.uri)
             if (!stream.mimeType.isNullOrBlank()) builder.setMimeType(stream.mimeType)
@@ -918,6 +924,11 @@ private fun WatchShortsVideo(
             .setAllowCrossProtocolRedirects(true)
         ExoPlayer.Builder(context)
             .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
+            .setLoadControl(
+                DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(15_000, 45_000, 500, 1_000)
+                    .build()
+            )
             .build()
             .apply {
                 val item = MediaItem.Builder().setUri(stream.uri).apply {
