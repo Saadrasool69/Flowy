@@ -131,7 +131,7 @@ private fun FlowApp() {
     var stream by remember { mutableStateOf<ResolvedStream?>(null) }
     var streamLoading by remember { mutableStateOf(false) }
     var streamError by remember { mutableStateOf<String?>(null) }
-remove shorts state    var feed by remember { mutableStateOf<List<FlowVideo>>(emptyList()) }
+    var feed by remember { mutableStateOf<List<FlowVideo>>(emptyList()) }
     var relatedVideos by remember { mutableStateOf<List<FlowVideo>>(emptyList()) }
     var selectedChannelId by remember { mutableStateOf<String?>(null) }
     var selectedChannelTitle by remember { mutableStateOf("Channel") }
