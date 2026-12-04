@@ -201,7 +201,7 @@ class FlowDownloadRepository(context: Context) {
         ).canonicalFile
         val file = path?.let { File(it).canonicalFile }
         val safe = file != null && file.path.startsWith(root.path + File.separator)
-        val removed = if (safe && file!!.exists()) file.delete() else safe
+        val removed = if (file == null) true else if (safe && file.exists()) file.delete() else safe
         appContext.getSharedPreferences("flow_download_inputs", Context.MODE_PRIVATE)
             .edit().remove(info.id.toString()).apply()
         if (!videoId.isNullOrBlank()) {
