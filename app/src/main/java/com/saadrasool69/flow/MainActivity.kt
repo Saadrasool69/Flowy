@@ -87,7 +87,7 @@ private val FlowSurface = Color(0xFF171B24)
 private val FlowAccent = Color(0xFF4D8DFF)
 
 data class DeviceVideo(val id: Long, val title: String, val uri: Uri, val durationMs: Long, val sizeBytes: Long)
-data class FlowWatchDetails(val description: String?, val author: String?, val viewCount: String?, val likeCount: String?, val isSubscribed: Boolean, val commentsCount: String?)
+data class FlowWatchDetails(val description: String?, val author: String?, val viewCount: String?, val likeCount: String?, val isSubscribed: Boolean, val commentsCount: String?, val likeStatus: Int = 0)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -241,7 +241,7 @@ private fun FlowApp() {
                     NewTubeRuntime.serviceManager().mediaItemService.getMetadata(selected.id)
                 }
                 watchDetails = metadata?.let {
-                    FlowWatchDetails(it.description, it.author, it.viewCount, it.likeCount, it.isSubscribed, it.commentsCount)
+                    FlowWatchDetails(it.description, it.author, it.viewCount, it.likeCount, it.isSubscribed, it.commentsCount, it.likeStatus)
                 }
                 relatedVideos = repository.related(selected.id).items
             } catch (_: Exception) {
@@ -1077,7 +1077,7 @@ private fun WatchOnlineVideo(
     var subscribed by remember(video.id) { mutableStateOf(details?.isSubscribed ?: false) }
     var subscribeBusy by remember { mutableStateOf(false) }
     var subscribeError by remember { mutableStateOf<String?>(null) }
-    var liked by remember(video.id) { mutableStateOf(false) }
+    var liked by remember(video.id) { mutableStateOf(details?.likeStatus == 1) }
     var likeBusy by remember { mutableStateOf(false) }
     var likeError by remember { mutableStateOf<String?>(null) }
     val player = rememberFlowMediaController()
@@ -1099,6 +1099,9 @@ private fun WatchOnlineVideo(
     }
     LaunchedEffect(details?.isSubscribed) {
         if (details != null) subscribed = details.isSubscribed
+    }
+    LaunchedEffect(details?.likeStatus) {
+        if (details != null) liked = details.likeStatus == 1
     }
     DisposableEffect(player) {
         onDispose { stream.cleanupPath?.let { File(it).delete() } }
