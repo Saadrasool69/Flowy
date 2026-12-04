@@ -32,6 +32,12 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
     // NewTube online service core: catalogue, account and stream metadata APIs.
     implementation(project(":youtubeapi"))
+    // These are implementation dependencies inside upstream youtubeapi, but Flow adapters
+    // intentionally use their public interfaces and preference initialization directly.
+    implementation(project(":mediaserviceinterfaces"))
+    implementation(project(":sharedutils"))
+    implementation("io.reactivex.rxjava3:rxjava:3.1.12")
+    implementation("io.reactivex.rxjava3:rxandroid:3.0.2")
     // NewTube-aligned playback foundation: Media3 / ExoPlayer.
     implementation("androidx.media3:media3-exoplayer:1.10.1")
     implementation("androidx.media3:media3-exoplayer-dash:1.10.1")
