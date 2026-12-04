@@ -1142,7 +1142,7 @@ private fun DownloadList(
                 Column(horizontalAlignment = Alignment.End) {
                     if (info.state == WorkInfo.State.RUNNING || info.state == WorkInfo.State.ENQUEUED || info.state == WorkInfo.State.BLOCKED) {
                         Text(
-                            "Cancel",
+                            "Pause",
                             modifier = Modifier.clickable { onCancel(info.id) }.padding(8.dp),
                             color = Color(0xFFFF8A80),
                             fontSize = 12.sp
@@ -1150,7 +1150,7 @@ private fun DownloadList(
                     }
                     if (info.state == WorkInfo.State.FAILED || info.state == WorkInfo.State.CANCELLED) {
                         Text(
-                            "Retry",
+                            if (info.state == WorkInfo.State.CANCELLED) "Resume" else "Retry",
                             modifier = Modifier.clickable { onRetry(info) }.padding(8.dp),
                             color = FlowAccent,
                             fontSize = 12.sp
