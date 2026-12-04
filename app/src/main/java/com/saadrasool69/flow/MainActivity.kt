@@ -740,6 +740,7 @@ private fun MiniPlayerBar(
     val player = rememberFlowMediaController()
     var playing by remember { mutableStateOf(player?.isPlaying == true) }
     DisposableEffect(player) {
+        playing = player?.isPlaying == true
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
         }
