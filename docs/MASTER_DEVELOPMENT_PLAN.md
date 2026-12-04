@@ -157,3 +157,11 @@ A feature is done only when:
 - `MediaServiceCore` includes `:mediaserviceinterfaces` and `:youtubeapi`; it also expects `SharedModules`. A narrow source-module integration or compatibility port must be prepared and built under Flow's root toolchain.
 - Phase 1 now contains a first real local-media path: MediaStore video discovery and Media3 ExoPlayer playback. This is independent of online YouTube service resolution and can be tested without account credentials.
 - The current GitHub CI workflow run for the latest player commit has not yet been returned by the workflow-run lookup; therefore the new code is **not yet build-verified**. Physical-device playback is also pending.
+
+### MediaServiceCore dependency audit (deeper inspection)
+
+- `:youtubeapi` depends on `:mediaserviceinterfaces`, `:sharedutils`, Retrofit, Gson, JSONPath, RxJava 3, Cronet API/OkHttp bridge, AndroidX WebKit, NanoJSON, Commons IO and a custom `:j2v8` project.
+- NewTube's current mobile configuration pulls `:j2v8` into the YouTube API module because signature / player-data extraction code uses the V8 JavaScript engine at compile time and runtime. This can materially increase native-library size and ABI complexity.
+- Flow should not import `:youtubeapi` as a single isolated folder: its module graph expects `:mediaserviceinterfaces`, `:sharedutils`, `:j2v8` and shared version constants. The exact native ABIs, license notices, Gradle compatibility and APK size impact must be checked before enabling it.
+- The MIT license files were confirmed at the root of both `SharedModules` and `MediaServiceCore`. Third-party dependency licenses remain a separate required audit.
+- The current local Media3 implementation intentionally does not depend on the YouTube resolver. This keeps the first playback milestone independently testable and avoids shipping a half-integrated native resolver.
