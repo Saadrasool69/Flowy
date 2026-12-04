@@ -55,7 +55,7 @@ import com.saadrasool69.flow.data.provider.NewTubeRuntime
 import com.saadrasool69.flow.data.provider.NewTubeStreamResolver
 import com.saadrasool69.flow.data.provider.ResolvedStream
 import com.saadrasool69.flow.data.repository.VideoCatalogRepository
-import io.reactivex.rxjava3.core.disposables.Disposable
+import io.reactivex.rxjava3.disposables.Disposable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
