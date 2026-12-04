@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
@@ -48,6 +49,10 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
+import com.saadrasool69.flow.downloads.FlowDownloadRepository
+import com.saadrasool69.flow.downloads.FlowDownloadWorker
+import androidx.work.WorkInfo
+import java.util.UUID
 import com.saadrasool69.flow.data.model.FlowVideo
 import com.saadrasool69.flow.data.provider.NewTubeAccountProvider
 import com.saadrasool69.flow.data.provider.NewTubeCatalogProvider
@@ -83,8 +88,12 @@ private fun FlowApp() {
     val scope = rememberCoroutineScope()
     val repository = remember { VideoCatalogRepository(NewTubeCatalogProvider()) }
     val streamResolver = remember { NewTubeStreamResolver(context) }
+    val downloadRepository = remember { FlowDownloadRepository(context) }
 
     var selectedTab by remember { mutableStateOf("Home") }
+    var librarySection by remember { mutableStateOf("Videos") }
+    var downloadWorkInfos by remember { mutableStateOf<List<WorkInfo>>(emptyList()) }
+    var downloadMessage by remember { mutableStateOf<String?>(null) }
     var videos by remember { mutableStateOf<List<DeviceVideo>>(emptyList()) }
     var permissionGranted by remember { mutableStateOf(hasVideoPermission(context)) }
     var permissionRequested by remember { mutableStateOf(false) }
@@ -110,6 +119,15 @@ private fun FlowApp() {
     ) { result ->
         permissionGranted = result.values.any { it } || hasVideoPermission(context)
         permissionRequested = true
+    }
+
+    LaunchedEffect(selectedTab, librarySection) {
+        if (selectedTab == "Library" && librarySection == "Downloads") {
+            while (true) {
+                downloadWorkInfos = downloadRepository.getDownloads()
+                delay(1000)
+            }
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -196,6 +214,15 @@ private fun FlowApp() {
         }
     }
 
+    fun startDownload(video: FlowVideo) {
+        try {
+            downloadRepository.enqueue(video)
+            downloadMessage = "Download queued. Maximum selected quality is 1080p."
+        } catch (error: Exception) {
+            downloadMessage = error.message ?: "Could not queue this download."
+        }
+    }
+
     fun beginSignIn() {
         if (signInDisposable != null) return
         signInMessage = "Waiting for the sign-in code…"
@@ -236,7 +263,8 @@ private fun FlowApp() {
                     details = watchDetails,
                     related = relatedVideos,
                     onBack = { onlineVideo = null; stream = null },
-                    onVideoClick = ::openOnlineVideo
+                    onVideoClick = ::openOnlineVideo,
+                    onDownload = ::startDownload
                 )
                 onlineVideo != null && streamLoading -> CenterMessage("Preparing online playback…")
                 onlineVideo != null && streamError != null -> Column(
@@ -325,9 +353,28 @@ private fun FlowApp() {
                                 ) {
                                     Text("Your library", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                                     Spacer(Modifier.weight(1f))
-                                    Text(videos.size.toString() + " videos", color = Color.LightGray, fontSize = 12.sp)
+                                    Text(if (librarySection == "Videos") videos.size.toString() + " videos" else downloadWorkInfos.size.toString() + " downloads", color = Color.LightGray, fontSize = 12.sp)
                                 }
-                                if (!permissionGranted) {
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("Videos", "Downloads").forEach { section ->
+                                        Text(
+                                            section,
+                                            modifier = Modifier.background(if (librarySection == section) FlowAccent else FlowSurface, RoundedCornerShape(18.dp))
+                                                .clickable { librarySection = section; downloadMessage = null }
+                                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                            color = Color.White,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                                if (librarySection == "Downloads") {
+                                    DownloadList(
+                                        workInfos = downloadWorkInfos,
+                                        message = downloadMessage,
+                                        onCancel = { id -> downloadRepository.cancel(id) }
+                                    )
+                                } else if (!permissionGranted) {
                                     PermissionPrompt({ permissionLauncher.launch(videoPermissions()) }, permissionRequested)
                                 } else if (videos.isEmpty()) {
                                     CenterMessage("No videos found on this device.")
@@ -600,7 +647,8 @@ private fun WatchOnlineVideo(
     details: FlowWatchDetails?,
     related: List<FlowVideo>,
     onBack: () -> Unit,
-    onVideoClick: (FlowVideo) -> Unit
+    onVideoClick: (FlowVideo) -> Unit,
+    onDownload: (FlowVideo) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -660,6 +708,12 @@ private fun WatchOnlineVideo(
                             Text(details?.author ?: video.channelTitle ?: "Channel", fontWeight = FontWeight.SemiBold)
                             Text(video.channelTitle ?: "", color = Color.LightGray, fontSize = 11.sp)
                         }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedButton(onClick = { onDownload(video) }) {
+                                Icon(Icons.Default.Download, contentDescription = null)
+                                Text("Download")
+                            }
+                        }
                         if (video.channelId != null) {
                             Button(
                                 enabled = !subscribeBusy,
@@ -707,6 +761,68 @@ private fun WatchOnlineVideo(
                 }
                 items(related, key = { it.id }) { item ->
                     OnlineVideoRow(item) { onVideoClick(item) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DownloadList(
+    workInfos: List<WorkInfo>,
+    message: String?,
+    onCancel: (UUID) -> Unit
+) {
+    if (!message.isNullOrBlank()) {
+        Text(message, color = Color.LightGray, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp))
+    }
+    if (workInfos.isEmpty()) {
+        CenterMessage("No downloads yet. Open a video and tap Download.")
+        return
+    }
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(workInfos, key = { it.id }) { info ->
+            val title = info.inputData.getString(FlowDownloadWorker.KEY_TITLE) ?: "Flow video"
+            val bytes = info.progress.getLong(FlowDownloadWorker.KEY_BYTES, 0L)
+            val total = info.progress.getLong(FlowDownloadWorker.KEY_TOTAL, -1L)
+            val quality = info.outputData.getInt(FlowDownloadWorker.KEY_QUALITY, 0)
+            val error = info.outputData.getString(FlowDownloadWorker.KEY_ERROR)
+            val percent = if (total > 0) ((bytes * 100) / total).toInt().coerceIn(0, 100) else 0
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp).background(FlowSurface, RoundedCornerShape(12.dp)).padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.Download, contentDescription = null, tint = FlowAccent, modifier = Modifier.size(30.dp))
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Text(title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        when (info.state) {
+                            WorkInfo.State.SUCCEEDED -> "Completed" + if (quality > 0) " • " + quality + "p" else ""
+                            WorkInfo.State.RUNNING -> "Downloading • " + if (total > 0) percent.toString() + "%" else formatBytes(bytes)
+                            WorkInfo.State.ENQUEUED -> "Queued"
+                            WorkInfo.State.BLOCKED -> "Waiting"
+                            WorkInfo.State.CANCELLED -> "Cancelled"
+                            WorkInfo.State.FAILED -> error ?: "Failed"
+                        },
+                        color = Color.LightGray,
+                        fontSize = 12.sp
+                    )
+                    if (info.state == WorkInfo.State.RUNNING && total > 0) {
+                        Spacer(Modifier.height(6.dp))
+                        LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
+                    }
+                    if (info.state == WorkInfo.State.SUCCEEDED) {
+                        val path = info.outputData.getString(FlowDownloadWorker.KEY_OUTPUT_PATH)
+                        if (!path.isNullOrBlank()) Text(File(path).name, color = Color.Gray, fontSize = 10.sp)
+                    }
+                }
+                if (info.state == WorkInfo.State.RUNNING || info.state == WorkInfo.State.ENQUEUED || info.state == WorkInfo.State.BLOCKED) {
+                    Text(
+                        "Cancel",
+                        modifier = Modifier.clickable { onCancel(info.id) }.padding(8.dp),
+                        color = Color(0xFFFF8A80),
+                        fontSize = 12.sp
+                    )
                 }
             }
         }
