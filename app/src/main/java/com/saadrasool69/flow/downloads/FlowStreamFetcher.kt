@@ -18,7 +18,7 @@ class FlowStreamFetcher {
     class CancelledException : IOException("Download cancelled")
 
     private val client: OkHttpClient by lazy {
-        val shared = OkHttpManager.instance().client
+        val shared = OkHttpManager.instance().getClient()
         OkHttpClient.Builder()
             .connectionPool(shared.connectionPool())
             .proxy(shared.proxy())
