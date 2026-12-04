@@ -44,6 +44,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.consume
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
@@ -104,6 +110,9 @@ private fun FlowApp() {
     var stream by remember { mutableStateOf<ResolvedStream?>(null) }
     var streamLoading by remember { mutableStateOf(false) }
     var streamError by remember { mutableStateOf<String?>(null) }
+    var shortsMode by remember { mutableStateOf(false) }
+    var shortsQueue by remember { mutableStateOf<List<FlowVideo>>(emptyList()) }
+    var shortsIndex by remember { mutableIntStateOf(0) }
     var feed by remember { mutableStateOf<List<FlowVideo>>(emptyList()) }
     var relatedVideos by remember { mutableStateOf<List<FlowVideo>>(emptyList()) }
     var watchDetails by remember { mutableStateOf<FlowWatchDetails?>(null) }
@@ -182,6 +191,14 @@ private fun FlowApp() {
                 else -> repository.home()
             }
             feed = page.items
+            // Warm the first few visible items before a tap. NewTube's speculative path
+            // populates its short-lived format cache without disturbing active playback.
+            val warmCount = if (selectedTab == "Shorts") 5 else 2
+            page.items.take(warmCount).forEach { item ->
+                launch {
+                    try { streamResolver.prefetch(item) } catch (_: Exception) { /* retry on tap */ }
+                }
+            }
         } catch (error: Exception) {
             feedError = error.message ?: "Unable to load online videos."
             feed = emptyList()
@@ -195,6 +212,12 @@ private fun FlowApp() {
     }
 
     fun openOnlineVideo(video: FlowVideo) {
+        shortsMode = selectedTab == "Shorts" || video.isShort
+        if (shortsMode) {
+            val queue = if (selectedTab == "Shorts") feed else feed.filter { it.isShort }
+            shortsQueue = queue.ifEmpty { listOf(video) }
+            shortsIndex = shortsQueue.indexOfFirst { it.id == video.id }.coerceAtLeast(0)
+        }
         onlineVideo = video
         relatedVideos = emptyList()
         watchDetails = null
@@ -211,6 +234,15 @@ private fun FlowApp() {
             } finally {
                 streamLoading = false
             }
+        }
+    }
+
+    fun moveShorts(delta: Int) {
+        if (shortsQueue.isEmpty()) return
+        val nextIndex = (shortsIndex + delta).coerceIn(0, shortsQueue.lastIndex)
+        if (nextIndex != shortsIndex) {
+            shortsIndex = nextIndex
+            openOnlineVideo(shortsQueue[nextIndex])
         }
     }
 
@@ -257,6 +289,13 @@ private fun FlowApp() {
                     footer = "Playing from device storage",
                     onBack = { localVideo = null }
                 )
+                onlineVideo != null && stream != null && shortsMode -> WatchShortsVideo(
+                    video = onlineVideo!!,
+                    stream = stream!!,
+                    onBack = { onlineVideo = null; stream = null; shortsMode = false },
+                    onNext = { moveShorts(1) },
+                    onPrevious = { moveShorts(-1) }
+                )
                 onlineVideo != null && stream != null -> WatchOnlineVideo(
                     video = onlineVideo!!,
                     stream = stream!!,
@@ -267,7 +306,14 @@ private fun FlowApp() {
                     onDownload = ::startDownload,
                     downloadMessage = downloadMessage
                 )
-                onlineVideo != null && streamLoading -> CenterMessage("Preparing online playback…")
+                onlineVideo != null && streamLoading && shortsMode -> ShortsPreparingScreen(
+                    video = onlineVideo!!,
+                    onBack = { onlineVideo = null; shortsMode = false }
+                )
+                onlineVideo != null && streamLoading -> PlaybackPreparingScreen(
+                    video = onlineVideo!!,
+                    onBack = { onlineVideo = null }
+                )
                 onlineVideo != null && streamError != null -> Column(
                     Modifier.fillMaxSize().padding(24.dp),
                     verticalArrangement = Arrangement.Center,
