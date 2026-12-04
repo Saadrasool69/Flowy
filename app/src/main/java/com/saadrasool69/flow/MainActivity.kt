@@ -67,6 +67,7 @@ private val FlowSurface = Color(0xFF171B24)
 private val FlowAccent = Color(0xFF4D8DFF)
 
 data class DeviceVideo(val id: Long, val title: String, val uri: Uri, val durationMs: Long, val sizeBytes: Long)
+data class FlowWatchDetails(val description: String?, val author: String?, val viewCount: String?, val likeCount: String?, val isSubscribed: Boolean, val commentsCount: String?)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -95,6 +96,8 @@ private fun FlowApp() {
     var streamLoading by remember { mutableStateOf(false) }
     var streamError by remember { mutableStateOf<String?>(null) }
     var feed by remember { mutableStateOf<List<FlowVideo>>(emptyList()) }
+    var relatedVideos by remember { mutableStateOf<List<FlowVideo>>(emptyList()) }
+    var watchDetails by remember { mutableStateOf<FlowWatchDetails?>(null) }
     var feedLoading by remember { mutableStateOf(false) }
     var feedError by remember { mutableStateOf<String?>(null) }
     var signedIn by remember { mutableStateOf(NewTubeRuntime.isSignedIn()) }
@@ -118,6 +121,28 @@ private fun FlowApp() {
     LaunchedEffect(permissionGranted) {
         if (permissionGranted) {
             videos = withContext(Dispatchers.IO) { queryDeviceVideos(context) }
+        }
+    }
+
+    LaunchedEffect(onlineVideo?.id) {
+        val selected = onlineVideo
+        if (selected == null) {
+            relatedVideos = emptyList()
+            watchDetails = null
+        } else {
+            relatedVideos = emptyList()
+            watchDetails = null
+            try {
+                val metadata = withContext(Dispatchers.IO) {
+                    NewTubeRuntime.serviceManager().mediaItemService.getMetadata(selected.id)
+                }
+                watchDetails = metadata?.let {
+                    FlowWatchDetails(it.description, it.author, it.viewCount, it.likeCount, it.isSubscribed, it.commentsCount)
+                }
+                relatedVideos = repository.related(selected.id).items
+            } catch (_: Exception) {
+                // The video itself can still play when optional watch metadata is unavailable.
+            }
         }
     }
 
@@ -153,6 +178,8 @@ private fun FlowApp() {
 
     fun openOnlineVideo(video: FlowVideo) {
         onlineVideo = video
+        relatedVideos = emptyList()
+        watchDetails = null
         stream = null
         streamError = null
         streamLoading = true
@@ -204,7 +231,10 @@ private fun FlowApp() {
                 onlineVideo != null && stream != null -> WatchOnlineVideo(
                     video = onlineVideo!!,
                     stream = stream!!,
-                    onBack = { onlineVideo = null; stream = null }
+                    details = watchDetails,
+                    related = relatedVideos,
+                    onBack = { onlineVideo = null; stream = null },
+                    onVideoClick = ::openOnlineVideo
                 )
                 onlineVideo != null && streamLoading -> CenterMessage("Preparing online playback…")
                 onlineVideo != null && streamError != null -> Column(
@@ -562,15 +592,123 @@ private fun WatchVideo(title: String, uri: Uri, footer: String, onBack: () -> Un
 }
 
 @Composable
-private fun WatchOnlineVideo(video: FlowVideo, stream: ResolvedStream, onBack: () -> Unit) {
-    WatchVideo(
-        title = video.title,
-        uri = Uri.parse(stream.uri),
-        footer = "Online stream • " + (stream.mimeType ?: "direct"),
-        onBack = onBack,
-        mimeType = stream.mimeType,
-        cleanupPath = stream.cleanupPath
-    )
+private fun WatchOnlineVideo(
+    video: FlowVideo,
+    stream: ResolvedStream,
+    details: FlowWatchDetails?,
+    related: List<FlowVideo>,
+    onBack: () -> Unit,
+    onVideoClick: (FlowVideo) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var subscribed by remember(video.id) { mutableStateOf(details?.isSubscribed ?: false) }
+    var subscribeBusy by remember { mutableStateOf(false) }
+    var subscribeError by remember { mutableStateOf<String?>(null) }
+    val player = remember(stream.uri) {
+        ExoPlayer.Builder(context).build().apply {
+            val builder = MediaItem.Builder().setUri(stream.uri)
+            if (!stream.mimeType.isNullOrBlank()) builder.setMimeType(stream.mimeType)
+            setMediaItem(builder.build())
+            prepare()
+            playWhenReady = true
+        }
+    }
+    LaunchedEffect(details?.isSubscribed) {
+        if (details != null) subscribed = details.isSubscribed
+    }
+    DisposableEffect(player) {
+        onDispose {
+            player.release()
+            stream.cleanupPath?.let { File(it).delete() }
+        }
+    }
+    Column(Modifier.fillMaxSize().background(FlowBackground)) {
+        Row(
+            Modifier.fillMaxWidth().background(FlowBackground).clickable(onClick = onBack).padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+            Text("  Flow", fontWeight = FontWeight.Bold)
+        }
+        LazyColumn(Modifier.fillMaxSize()) {
+            item {
+                AndroidView(
+                    factory = { viewContext -> PlayerView(viewContext).apply {
+                        this.player = player
+                        useController = true
+                        setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                    } },
+                    update = { it.player = player },
+                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                )
+            }
+            item {
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Text(video.title, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        listOfNotNull(details?.viewCount, video.publishedAt).joinToString(" • "),
+                        color = Color.LightGray,
+                        fontSize = 12.sp
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(details?.author ?: video.channelTitle ?: "Channel", fontWeight = FontWeight.SemiBold)
+                            Text(video.channelTitle ?: "", color = Color.LightGray, fontSize = 11.sp)
+                        }
+                        if (video.channelId != null) {
+                            Button(
+                                enabled = !subscribeBusy,
+                                onClick = {
+                                    subscribeBusy = true
+                                    subscribeError = null
+                                    scope.launch {
+                                        try {
+                                            val account = NewTubeAccountProvider()
+                                            if (subscribed) account.unsubscribe(video.channelId)
+                                            else account.subscribe(video.channelId)
+                                            subscribed = !subscribed
+                                        } catch (error: Exception) {
+                                            subscribeError = error.message ?: "Subscription update failed."
+                                        } finally {
+                                            subscribeBusy = false
+                                        }
+                                    }
+                                }
+                            ) { Text(if (subscribed) "Subscribed" else "Subscribe") }
+                        }
+                    }
+                    if (!subscribeError.isNullOrBlank()) {
+                        Text(subscribeError!!, color = Color(0xFFFF8A80), fontSize = 12.sp)
+                    }
+                    if (!details?.description.isNullOrBlank()) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            details?.description ?: "",
+                            modifier = Modifier.fillMaxWidth().background(FlowSurface, RoundedCornerShape(12.dp)).padding(12.dp),
+                            color = Color.LightGray,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+            }
+            if (related.isNotEmpty()) {
+                item {
+                    Text(
+                        "Up next",
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
+                    )
+                }
+                items(related, key = { it.id }) { item ->
+                    OnlineVideoRow(item) { onVideoClick(item) }
+                }
+            }
+        }
+    }
 }
 
 @Composable
