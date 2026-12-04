@@ -63,6 +63,7 @@ import androidx.work.WorkInfo
 import java.util.UUID
 import com.saadrasool69.flow.data.model.FlowVideo
 import com.saadrasool69.flow.data.provider.NewTubeAccountProvider
+import com.saadrasool69.flow.data.provider.FlowPlaylist
 import com.saadrasool69.flow.data.provider.NewTubeCatalogProvider
 import com.saadrasool69.flow.data.provider.NewTubeRuntime
 import com.saadrasool69.flow.data.provider.NewTubeStreamResolver
@@ -102,6 +103,9 @@ private fun FlowApp() {
     var librarySection by remember { mutableStateOf("Videos") }
     var downloadWorkInfos by remember { mutableStateOf<List<WorkInfo>>(emptyList()) }
     var downloadMessage by remember { mutableStateOf<String?>(null) }
+    var playlists by remember { mutableStateOf<List<FlowPlaylist>>(emptyList()) }
+    var playlistsLoading by remember { mutableStateOf(false) }
+    var playlistsError by remember { mutableStateOf<String?>(null) }
     var videos by remember { mutableStateOf<List<DeviceVideo>>(emptyList()) }
     var permissionGranted by remember { mutableStateOf(hasVideoPermission(context)) }
     var permissionRequested by remember { mutableStateOf(false) }
@@ -137,6 +141,26 @@ private fun FlowApp() {
             while (true) {
                 downloadWorkInfos = downloadRepository.getDownloads()
                 delay(1000)
+            }
+        }
+    }
+
+    LaunchedEffect(selectedTab, librarySection, signedIn) {
+        if (selectedTab == "Library" && librarySection == "Playlists") {
+            if (!signedIn) {
+                playlists = emptyList()
+                playlistsError = "Connect your account to view your playlists."
+            } else {
+                playlistsLoading = true
+                playlistsError = null
+                try {
+                    playlists = withContext(Dispatchers.IO) { NewTubeAccountProvider().getPlaylists().items }
+                } catch (error: Exception) {
+                    playlistsError = error.message ?: "Could not load playlists."
+                    playlists = emptyList()
+                } finally {
+                    playlistsLoading = false
+                }
             }
         }
     }
@@ -407,7 +431,7 @@ private fun FlowApp() {
                                     Text(if (librarySection == "Videos") videos.size.toString() + " videos" else downloadWorkInfos.size.toString() + " downloads", color = Color.LightGray, fontSize = 12.sp)
                                 }
                                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    listOf("Videos", "Downloads").forEach { section ->
+                                    listOf("Videos", "Downloads", "Playlists").forEach { section ->
                                         Text(
                                             section,
                                             modifier = Modifier.background(if (librarySection == section) FlowAccent else FlowSurface, RoundedCornerShape(18.dp))
@@ -419,7 +443,47 @@ private fun FlowApp() {
                                         )
                                     }
                                 }
-                                if (librarySection == "Downloads") {
+                                if (librarySection == "Playlists") {
+                                    when {
+                                        playlistsLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            CircularProgressIndicator(color = FlowAccent)
+                                        }
+                                        playlistsError != null -> Column(
+                                            Modifier.fillMaxSize().padding(24.dp),
+                                            verticalArrangement = Arrangement.Center,
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            Text(playlistsError!!, color = Color.LightGray)
+                                            if (signedIn) OutlinedButton(onClick = {
+                                                scope.launch {
+                                                    playlistsLoading = true
+                                                    try {
+                                                        playlists = withContext(Dispatchers.IO) { NewTubeAccountProvider().getPlaylists().items }
+                                                        playlistsError = null
+                                                    } catch (error: Exception) {
+                                                        playlistsError = error.message ?: "Could not load playlists."
+                                                    } finally { playlistsLoading = false }
+                                                }
+                                            }) { Text("Retry") }
+                                        }
+                                        playlists.isEmpty() -> CenterMessage("No playlists were returned by the connected account.")
+                                        else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            items(playlists, key = { it.id }) { playlist ->
+                                                Row(
+                                                    Modifier.fillMaxWidth().padding(horizontal = 14.dp)
+                                                        .background(FlowSurface, RoundedCornerShape(12.dp)).padding(14.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(Icons.Default.Folder, contentDescription = null, tint = FlowAccent)
+                                                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                                        Text(playlist.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                        Text("Playlist", color = Color.LightGray, fontSize = 12.sp)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else if (librarySection == "Downloads") {
                                     DownloadList(
                                         workInfos = downloadWorkInfos,
                                         message = downloadMessage,
