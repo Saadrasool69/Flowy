@@ -15,6 +15,8 @@ interface ContentCatalogProvider {
     suspend fun getRelatedVideos(videoId: String, pageToken: String? = null): VideoPage
     suspend fun getShorts(pageToken: String? = null): VideoPage
     suspend fun getLiveVideos(pageToken: String? = null): VideoPage
+    suspend fun getMusicFeed(pageToken: String? = null): VideoPage
+    suspend fun getSubscriptionsFeed(pageToken: String? = null): VideoPage
 }
 
 /** Resolves a playable source separately from catalogue metadata. */
