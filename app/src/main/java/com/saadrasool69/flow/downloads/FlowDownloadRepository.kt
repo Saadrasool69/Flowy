@@ -60,6 +60,7 @@ class FlowDownloadWorker(
             val file = File(directory, safeTitle + "_" + videoId + "_" + source.itag + "." + extension)
 
             setForeground(createForegroundInfo(title, 0))
+            setProgress(workDataOf(KEY_TITLE to title))
             val fetcher = FlowStreamFetcher()
             val bytes = withContext(Dispatchers.IO) {
                 fetcher.fetch(
@@ -68,13 +69,14 @@ class FlowDownloadWorker(
                     expectedLength = source.contentLength,
                     userAgent = source.userAgent
                 ) { downloaded, total ->
-                    setProgressAsync(workDataOf(KEY_BYTES to downloaded, KEY_TOTAL to total))
+                    setProgressAsync(workDataOf(KEY_TITLE to title, KEY_BYTES to downloaded, KEY_TOTAL to total))
                     !isStopped
                 }
             }
             if (isStopped) return Result.failure()
             Result.success(
                 workDataOf(
+                    KEY_TITLE to title,
                     KEY_OUTPUT_PATH to file.absolutePath,
                     KEY_QUALITY to source.qualityHeight,
                     KEY_BYTES to bytes,
@@ -82,13 +84,13 @@ class FlowDownloadWorker(
                 )
             )
         } catch (cancelled: FlowStreamFetcher.CancelledException) {
-            Result.failure(workDataOf(KEY_ERROR to "Download cancelled"))
+            Result.failure(workDataOf(KEY_TITLE to title, KEY_ERROR to "Download cancelled"))
         } catch (refused: FlowStreamFetcher.UrlRefusedException) {
             if (runAttemptCount < MAX_RETRIES) Result.retry()
-            else Result.failure(workDataOf(KEY_ERROR to "The stream link expired or was refused. Retry the download."))
+            else Result.failure(workDataOf(KEY_TITLE to title, KEY_ERROR to "The stream link expired or was refused. Retry the download."))
         } catch (error: Exception) {
             if (runAttemptCount < MAX_RETRIES) Result.retry()
-            else Result.failure(workDataOf(KEY_ERROR to (error.message ?: "Download failed")))
+            else Result.failure(workDataOf(KEY_TITLE to title, KEY_ERROR to (error.message ?: "Download failed"))
         }
     }
 
