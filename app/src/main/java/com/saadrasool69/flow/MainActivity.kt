@@ -60,6 +60,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 private val FlowBackground = Color(0xFF0B0D12)
 private val FlowSurface = Color(0xFF171B24)
@@ -80,7 +81,7 @@ private fun FlowApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repository = remember { VideoCatalogRepository(NewTubeCatalogProvider()) }
-    val streamResolver = remember { NewTubeStreamResolver() }
+    val streamResolver = remember { NewTubeStreamResolver(context) }
 
     var selectedTab by remember { mutableStateOf("Home") }
     var videos by remember { mutableStateOf<List<DeviceVideo>>(emptyList()) }
@@ -529,7 +530,7 @@ private fun LocalVideoRow(video: DeviceVideo, onClick: () -> Unit) {
 }
 
 @Composable
-private fun WatchVideo(title: String, uri: Uri, footer: String, onBack: () -> Unit, mimeType: String? = null) {
+private fun WatchVideo(title: String, uri: Uri, footer: String, onBack: () -> Unit, mimeType: String? = null, cleanupPath: String? = null) {
     val context = LocalContext.current
     val player = remember(uri) {
         ExoPlayer.Builder(context).build().apply {
@@ -541,7 +542,7 @@ private fun WatchVideo(title: String, uri: Uri, footer: String, onBack: () -> Un
             playWhenReady = true
         }
     }
-    DisposableEffect(player) { onDispose { player.release() } }
+    DisposableEffect(player) { onDispose { player.release(); cleanupPath?.let { File(it).delete() } } }
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         Row(Modifier.fillMaxWidth().background(FlowBackground).clickable(onClick = onBack).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.ArrowBack, contentDescription = "Back")
@@ -567,7 +568,8 @@ private fun WatchOnlineVideo(video: FlowVideo, stream: ResolvedStream, onBack: (
         uri = Uri.parse(stream.uri),
         footer = "Online stream • " + (stream.mimeType ?: "direct"),
         onBack = onBack,
-        mimeType = stream.mimeType
+        mimeType = stream.mimeType,
+        cleanupPath = stream.cleanupPath
     )
 }
 
