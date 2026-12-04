@@ -1,6 +1,7 @@
 package com.saadrasool69.flow.playback
 
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -21,7 +22,7 @@ class FlowPlaybackService : MediaSessionService() {
             .setUserAgent(NewTubeStreamResolver.MEDIA_USER_AGENT)
             .setAllowCrossProtocolRedirects(true)
         val player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, httpFactory)))
             .setLoadControl(
                 DefaultLoadControl.Builder()
                     .setBufferDurationsMs(15_000, 45_000, 500, 1_000)
