@@ -25,7 +25,7 @@ class FlowPlaybackService : MediaSessionService() {
             .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, httpFactory)))
             .setLoadControl(
                 DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(15_000, 45_000, 500, 1_000)
+                    .setBufferDurationsMs(8_000, 30_000, 250, 700)
                     .build()
             )
             .build()
