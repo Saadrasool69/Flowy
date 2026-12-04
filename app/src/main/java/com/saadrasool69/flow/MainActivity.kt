@@ -718,7 +718,12 @@ private fun WatchOnlineVideo(
     var subscribeBusy by remember { mutableStateOf(false) }
     var subscribeError by remember { mutableStateOf<String?>(null) }
     val player = remember(stream.uri) {
-        ExoPlayer.Builder(context).build().apply {
+        val httpFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent(NewTubeStreamResolver.MEDIA_USER_AGENT)
+            .setAllowCrossProtocolRedirects(true)
+        ExoPlayer.Builder(context)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
+            .build().apply {
             val builder = MediaItem.Builder().setUri(stream.uri)
             if (!stream.mimeType.isNullOrBlank()) builder.setMimeType(stream.mimeType)
             setMediaItem(builder.build())
