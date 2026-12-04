@@ -268,7 +268,7 @@ private fun FlowApp() {
             feedNextPageToken = page.nextPageToken
             // Warm the first few visible items before a tap. NewTube's speculative path
             // populates its short-lived format cache without disturbing active playback.
-            page.items.take(2).forEach { item ->
+            page.items.take(5).forEach { item ->
                 launch {
                     try { streamResolver.prefetch(item) } catch (_: Exception) { /* retry on tap */ }
                 }
@@ -1246,22 +1246,37 @@ private fun PlaybackPreparingScreen(video: FlowVideo, onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(Icons.Default.ArrowBack, contentDescription = "Back")
-            Text("  ${video.title}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("  Now playing", fontWeight = FontWeight.Bold)
         }
-        if (!video.thumbnailUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = video.thumbnailUrl,
-                contentDescription = video.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-            )
-        }
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                CircularProgressIndicator(color = FlowAccent)
-                Spacer(Modifier.height(12.dp))
-                Text("Starting playback…", color = Color.LightGray)
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black),
+            contentAlignment = Alignment.Center
+        ) {
+            if (!video.thumbnailUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = video.thumbnailUrl,
+                    contentDescription = video.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .background(Color(0xCC080A0F)).padding(18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                CircularProgressIndicator(color = FlowAccent, strokeWidth = 3.dp)
+                Spacer(Modifier.height(10.dp))
+                Text("Buffering video…", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("Playback will start automatically", color = Color.LightGray, fontSize = 12.sp)
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(18.dp)) {
+            Text(video.title, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(6.dp))
+            Text(video.channelTitle ?: "Flow player", color = Color.LightGray, fontSize = 12.sp)
+            Spacer(Modifier.height(18.dp))
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = FlowAccent)
         }
     }
 }
