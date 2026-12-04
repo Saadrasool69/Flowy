@@ -30,7 +30,8 @@ data class ResolvedStream(
     val title: String = "",
     val headers: Map<String, String> = emptyMap(),
     val expiresAtEpochSeconds: Long? = null,
-    val availableQualities: List<Int> = emptyList()
+    val availableQualities: List<Int> = emptyList(),
+    val cleanupPath: String? = null
 )
 
 /** Account operations are isolated from public catalogue access. */
