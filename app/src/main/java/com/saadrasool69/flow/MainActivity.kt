@@ -133,6 +133,11 @@ private fun FlowApp() {
     var shortsIndex by remember { mutableIntStateOf(0) }
     var feed by remember { mutableStateOf<List<FlowVideo>>(emptyList()) }
     var relatedVideos by remember { mutableStateOf<List<FlowVideo>>(emptyList()) }
+    var selectedChannelId by remember { mutableStateOf<String?>(null) }
+    var selectedChannelTitle by remember { mutableStateOf("Channel") }
+    var channelVideos by remember { mutableStateOf<List<FlowVideo>>(emptyList()) }
+    var channelLoading by remember { mutableStateOf(false) }
+    var channelError by remember { mutableStateOf<String?>(null) }
     var watchDetails by remember { mutableStateOf<FlowWatchDetails?>(null) }
     var feedLoading by remember { mutableStateOf(false) }
     var feedLoadingMore by remember { mutableStateOf(false) }
@@ -176,6 +181,20 @@ private fun FlowApp() {
                     playlistsLoading = false
                 }
             }
+        }
+    }
+
+    LaunchedEffect(selectedChannelId) {
+        val channelId = selectedChannelId ?: return@LaunchedEffect
+        channelLoading = true
+        channelError = null
+        try {
+            channelVideos = repository.channel(channelId).items
+        } catch (error: Exception) {
+            channelError = error.message ?: "Could not load this channel."
+            channelVideos = emptyList()
+        } finally {
+            channelLoading = false
         }
     }
 
@@ -330,6 +349,14 @@ private fun FlowApp() {
         }
     }
 
+    fun openChannel(channelId: String, title: String) {
+        selectedChannelId = channelId
+        selectedChannelTitle = title
+        onlineVideo = null
+        stream = null
+        shortsMode = false
+    }
+
     fun startDownload(video: FlowVideo) {
         try {
             downloadRepository.enqueue(video)
@@ -367,6 +394,18 @@ private fun FlowApp() {
     MaterialTheme {
         Surface(Modifier.fillMaxSize(), color = FlowBackground, contentColor = Color.White) {
             when {
+                selectedChannelId != null -> ChannelScreen(
+                    title = selectedChannelTitle,
+                    videos = channelVideos,
+                    loading = channelLoading,
+                    error = channelError,
+                    onBack = { selectedChannelId = null },
+                    onVideoClick = ::openOnlineVideo,
+                    onRefresh = {
+                        selectedChannelId = null
+                        selectedChannelId = selectedChannelId
+                    }
+                )
                 localVideo != null -> WatchVideo(
                     title = localVideo!!.title,
                     uri = localVideo!!.uri,
@@ -389,6 +428,7 @@ private fun FlowApp() {
                     onVideoClick = ::openOnlineVideo,
                     onDownload = ::startDownload,
                     downloadMessage = downloadMessage,
+                    onOpenChannel = ::openChannel,
                     isSaved = savedVideos.any { it.id == onlineVideo!!.id },
                     onToggleSaved = {
                         libraryStore.toggleSaved(onlineVideo!!)
@@ -679,6 +719,44 @@ private fun FlowApp() {
 }
 
 @Composable
+private fun ChannelScreen(
+    title: String,
+    videos: List<FlowVideo>,
+    loading: Boolean,
+    error: String?,
+    onBack: () -> Unit,
+    onVideoClick: (FlowVideo) -> Unit,
+    onRefresh: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().background(FlowBackground)) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onBack).padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+            Text("  " + title, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        }
+        when {
+            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = FlowAccent)
+            }
+            error != null -> Column(
+                Modifier.fillMaxSize().padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(error, color = Color.LightGray)
+                OutlinedButton(onClick = onRefresh) { Text("Retry") }
+            }
+            videos.isEmpty() -> CenterMessage("No public videos were returned for this channel.")
+            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(videos, key = { it.id }) { video -> OnlineVideoRow(video) { onVideoClick(video) } }
+            }
+        }
+    }
+}
+
+@Composable
 private fun CategoryStrip(onSelect: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("Music", "Live").forEach { label ->
@@ -942,6 +1020,7 @@ private fun WatchOnlineVideo(
     onVideoClick: (FlowVideo) -> Unit,
     onDownload: (FlowVideo) -> Unit,
     downloadMessage: String?,
+    onOpenChannel: (String, String) -> Unit,
     isSaved: Boolean,
     onToggleSaved: () -> Unit
 ) {
