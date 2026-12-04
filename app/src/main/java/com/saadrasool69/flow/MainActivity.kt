@@ -488,6 +488,14 @@ private fun FlowApp() {
                                         workInfos = downloadWorkInfos,
                                         message = downloadMessage,
                                         onCancel = { id -> downloadRepository.cancel(id) },
+                                        onRetry = { info -> downloadRepository.retry(info) },
+                                        onDelete = { info ->
+                                            scope.launch {
+                                                val deleted = downloadRepository.delete(info)
+                                                downloadMessage = if (deleted) "Download removed." else "Could not safely remove the downloaded file."
+                                                downloadWorkInfos = downloadRepository.getDownloads()
+                                            }
+                                        },
                                         onOpen = { path, title ->
                                             val file = File(path)
                                             if (file.exists()) {
@@ -1077,6 +1085,8 @@ private fun DownloadList(
     workInfos: List<WorkInfo>,
     message: String?,
     onCancel: (UUID) -> Unit,
+    onRetry: (WorkInfo) -> Unit,
+    onDelete: (WorkInfo) -> Unit,
     onOpen: (path: String, title: String) -> Unit
 ) {
     if (!message.isNullOrBlank()) {
@@ -1129,13 +1139,31 @@ private fun DownloadList(
                         if (!outputPath.isNullOrBlank()) Text(File(outputPath).name + " • Tap to play offline", color = Color.Gray, fontSize = 10.sp)
                     }
                 }
-                if (info.state == WorkInfo.State.RUNNING || info.state == WorkInfo.State.ENQUEUED || info.state == WorkInfo.State.BLOCKED) {
-                    Text(
-                        "Cancel",
-                        modifier = Modifier.clickable { onCancel(info.id) }.padding(8.dp),
-                        color = Color(0xFFFF8A80),
-                        fontSize = 12.sp
-                    )
+                Column(horizontalAlignment = Alignment.End) {
+                    if (info.state == WorkInfo.State.RUNNING || info.state == WorkInfo.State.ENQUEUED || info.state == WorkInfo.State.BLOCKED) {
+                        Text(
+                            "Cancel",
+                            modifier = Modifier.clickable { onCancel(info.id) }.padding(8.dp),
+                            color = Color(0xFFFF8A80),
+                            fontSize = 12.sp
+                        )
+                    }
+                    if (info.state == WorkInfo.State.FAILED || info.state == WorkInfo.State.CANCELLED) {
+                        Text(
+                            "Retry",
+                            modifier = Modifier.clickable { onRetry(info) }.padding(8.dp),
+                            color = FlowAccent,
+                            fontSize = 12.sp
+                        )
+                    }
+                    if (info.state == WorkInfo.State.SUCCEEDED || info.state == WorkInfo.State.FAILED || info.state == WorkInfo.State.CANCELLED) {
+                        Text(
+                            "Delete",
+                            modifier = Modifier.clickable { onDelete(info) }.padding(8.dp),
+                            color = Color(0xFFFF8A80),
+                            fontSize = 12.sp
+                        )
+                    }
                 }
             }
         }
