@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -45,6 +47,7 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import coil.compose.AsyncImage
 import com.saadrasool69.flow.data.model.FlowVideo
 import com.saadrasool69.flow.data.provider.NewTubeAccountProvider
 import com.saadrasool69.flow.data.provider.NewTubeCatalogProvider
@@ -420,6 +423,14 @@ private fun OnlineVideoRow(video: FlowVideo, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.size(width = 112.dp, height = 68.dp).background(Color(0xFF283449), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+            if (!video.thumbnailUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = video.thumbnailUrl,
+                    contentDescription = video.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp))
+                )
+            }
             Icon(Icons.Default.PlayArrow, contentDescription = "Play " + video.title, tint = Color.White, modifier = Modifier.size(32.dp))
         }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
