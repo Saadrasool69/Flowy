@@ -33,8 +33,8 @@ class NewTubeStreamResolver(context: Context) : StreamResolver {
             title = info.title ?: video.title,
             mimeType = selected.mimeType,
             qualityHeight = selected.height,
-            itag = selected.iTag,
-            contentLength = selected.clen?.toLongOrNull() ?: -1L,
+            itag = selected.getITag(),
+            contentLength = selected.getClen()?.toLongOrNull() ?: -1L,
             userAgent = MEDIA_USER_AGENT
         )
     }
