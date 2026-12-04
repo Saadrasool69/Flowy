@@ -15,6 +15,23 @@ import java.io.File
 class NewTubeStreamResolver(context: Context) : StreamResolver {
     private val appContext = context.applicationContext
 
+    /** Selects a muxed direct URL at or below 1080p for the Android system downloader. */
+    suspend fun resolveDownload(video: FlowVideo): ResolvedDownload = withContext(Dispatchers.IO) {
+        val info = NewTubeRuntime.serviceManager().mediaItemService.getFormatInfo(video.id)
+            ?: error("No download information was returned for this video.")
+        if (info.isUnplayable) error(info.playabilityReason ?: "This video is not downloadable.")
+        val selected = info.urlFormats.orEmpty()
+            .filter { !it.url.isNullOrBlank() && it.formatType != MediaFormat.FORMAT_TYPE_SABR && it.height in 1..1080 }
+            .maxByOrNull { it.height }
+            ?: error("No direct download format at or below 1080p is available for this video.")
+        ResolvedDownload(
+            uri = selected.url,
+            title = info.title ?: video.title,
+            mimeType = selected.mimeType,
+            qualityHeight = selected.height
+        )
+    }
+
     override suspend fun resolve(video: FlowVideo): ResolvedStream = withContext(Dispatchers.IO) {
         val info = NewTubeRuntime.serviceManager().mediaItemService.getFormatInfo(video.id)
             ?: error("No playback information was returned for this video.")
