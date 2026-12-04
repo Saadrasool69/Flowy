@@ -137,6 +137,7 @@ private fun FlowApp() {
     var selectedChannelTitle by remember { mutableStateOf("Channel") }
     var channelVideos by remember { mutableStateOf<List<FlowVideo>>(emptyList()) }
     var channelLoading by remember { mutableStateOf(false) }
+    var channelRefresh by remember { mutableIntStateOf(0) }
     var channelError by remember { mutableStateOf<String?>(null) }
     var watchDetails by remember { mutableStateOf<FlowWatchDetails?>(null) }
     var feedLoading by remember { mutableStateOf(false) }
@@ -184,7 +185,7 @@ private fun FlowApp() {
         }
     }
 
-    LaunchedEffect(selectedChannelId) {
+    LaunchedEffect(selectedChannelId, channelRefresh) {
         val channelId = selectedChannelId ?: return@LaunchedEffect
         channelLoading = true
         channelError = null
@@ -401,10 +402,7 @@ private fun FlowApp() {
                     error = channelError,
                     onBack = { selectedChannelId = null },
                     onVideoClick = ::openOnlineVideo,
-                    onRefresh = {
-                        selectedChannelId = null
-                        selectedChannelId = selectedChannelId
-                    }
+                    onRefresh = { channelRefresh++ }
                 )
                 localVideo != null -> WatchVideo(
                     title = localVideo!!.title,
