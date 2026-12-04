@@ -19,6 +19,15 @@ class NewTubeStreamResolver(context: Context) : StreamResolver {
         const val MEDIA_USER_AGENT = "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36"
     }
 
+    /**
+     * Warm NewTube's format cache before the user opens a video. NewTube keeps a short-lived
+     * per-video cache and preconnects the signed media host; this call deliberately uses its
+     * speculative path so it cannot disturb the currently playing video's routing state.
+     */
+    suspend fun prefetch(video: FlowVideo) = withContext(Dispatchers.IO) {
+        NewTubeRuntime.serviceManager().mediaItemService.getSpeculativeFormatInfo(video.id)
+    }
+
     /** Selects a muxed direct URL at or below 1080p for the Android system downloader. */
     suspend fun resolveDownload(video: FlowVideo): ResolvedDownload = withContext(Dispatchers.IO) {
         val info = NewTubeRuntime.serviceManager().mediaItemService.getFormatInfo(video.id)
@@ -76,9 +85,11 @@ class NewTubeStreamResolver(context: Context) : StreamResolver {
             }
             else -> {
                 val formats = (info.urlFormats.orEmpty() + info.adaptiveFormats.orEmpty())
-                val selected = formats.firstOrNull {
-                    !it.url.isNullOrBlank() && it.formatType != MediaFormat.FORMAT_TYPE_SABR
-                } ?: error("No directly playable stream is available. This video may require the optional SABR source.")
+                val selected = formats
+                    .filter { !it.url.isNullOrBlank() && it.formatType != MediaFormat.FORMAT_TYPE_SABR }
+                    .filter { it.height <= 1080 || it.height <= 0 }
+                    .maxWithOrNull(compareBy<com.liskovsoft.mediaserviceinterfaces.data.MediaFormat> { it.height }.thenBy { it.bitrate })
+                    ?: error(if (info.containsSabrFormats()) "This video is currently available only through YouTube's SABR delivery, which this mobile player has not enabled. Try another video or retry later." else "No directly playable stream is available for this video.")
                 ResolvedStream(
                     uri = selected.url,
                     mimeType = selected.mimeType,
