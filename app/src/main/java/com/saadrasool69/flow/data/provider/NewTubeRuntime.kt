@@ -5,7 +5,6 @@ import com.liskovsoft.mediaserviceinterfaces.ServiceManager
 import com.liskovsoft.sharedutils.prefs.GlobalPreferences
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager
 import com.liskovsoft.youtubeapi.service.YouTubeSignInService
-import com.liskovsoft.youtubeapi.service.internal.YouTubeAccountManager
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers
 import io.reactivex.rxjava3.core.disposables.Disposable
 import io.reactivex.rxjava3.schedulers.Schedulers
@@ -22,9 +21,8 @@ object NewTubeRuntime {
         if (services == null) {
             synchronized(this) {
                 if (services == null) {
-                    // Restore saved accounts synchronously before the first UI auth check.
-                    val signIn = YouTubeSignInService.instance()
-                    YouTubeAccountManager.instance(signIn).init()
+                    // Construct the sign-in service after preferences; it restores the account store.
+                    YouTubeSignInService.instance()
                     services = YouTubeServiceManager.instance()
                 }
             }
