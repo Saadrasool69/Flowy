@@ -50,7 +50,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,7 +65,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val FlowBackground = Color(0xFF0B0D12)
@@ -91,7 +89,6 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun FlowApp() {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var selectedTab by remember { mutableStateOf("Home") }
     var videos by remember { mutableStateOf<List<DeviceVideo>>(emptyList()) }
     var permissionGranted by remember { mutableStateOf(hasVideoPermission(context)) }
