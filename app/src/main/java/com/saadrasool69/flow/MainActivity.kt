@@ -100,7 +100,8 @@ class MainActivity : ComponentActivity() {
 private fun FlowApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val repository = remember { VideoCatalogRepository(NewTubeCatalogProvider()) }
+    val catalogProvider = remember { NewTubeCatalogProvider() }
+    val repository = remember { VideoCatalogRepository(catalogProvider) }
     val streamResolver = remember { NewTubeStreamResolver(context) }
     val downloadRepository = remember { FlowDownloadRepository(context) }
     val libraryStore = remember { FlowLibraryStore(context) }
@@ -430,6 +431,7 @@ private fun FlowApp() {
                     onDownload = ::startDownload,
                     downloadMessage = downloadMessage,
                     onOpenChannel = ::openChannel,
+                    onLike = { id, liked -> withContext(Dispatchers.IO) { catalogProvider.setLiked(id, liked) } },
                     isSaved = savedVideos.any { it.id == onlineVideo!!.id },
                     onToggleSaved = {
                         libraryStore.toggleSaved(onlineVideo!!)
@@ -1064,6 +1066,7 @@ private fun WatchOnlineVideo(
     onDownload: (FlowVideo) -> Unit,
     downloadMessage: String?,
     onOpenChannel: (String, String) -> Unit,
+    onLike: suspend (String, Boolean) -> Unit,
     isSaved: Boolean,
     onToggleSaved: () -> Unit
 ) {
@@ -1072,6 +1075,9 @@ private fun WatchOnlineVideo(
     var subscribed by remember(video.id) { mutableStateOf(details?.isSubscribed ?: false) }
     var subscribeBusy by remember { mutableStateOf(false) }
     var subscribeError by remember { mutableStateOf<String?>(null) }
+    var liked by remember(video.id) { mutableStateOf(false) }
+    var likeBusy by remember { mutableStateOf(false) }
+    var likeError by remember { mutableStateOf<String?>(null) }
     val player = rememberFlowMediaController()
     LaunchedEffect(player, stream.uri, stream.mimeType) {
         player?.let {
@@ -1133,6 +1139,23 @@ private fun WatchOnlineVideo(
                             Text(video.channelTitle ?: "", color = Color.LightGray, fontSize = 11.sp)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedButton(
+                                enabled = !likeBusy,
+                                onClick = {
+                                    likeBusy = true
+                                    likeError = null
+                                    scope.launch {
+                                        try {
+                                            onLike(video.id, !liked)
+                                            liked = !liked
+                                        } catch (error: Exception) {
+                                            likeError = error.message ?: "Like action failed."
+                                        } finally {
+                                            likeBusy = false
+                                        }
+                                    }
+                                }
+                            ) { Text(if (liked) "Liked" else "Like") }
                             OutlinedButton(onClick = onToggleSaved) { Text(if (isSaved) "Saved" else "Save") }
                             OutlinedButton(onClick = { onDownload(video) }) {
                                 Icon(Icons.Default.Download, contentDescription = null)
@@ -1166,6 +1189,9 @@ private fun WatchOnlineVideo(
                     }
                     if (!subscribeError.isNullOrBlank()) {
                         Text(subscribeError!!, color = Color(0xFFFF8A80), fontSize = 12.sp)
+                    }
+                    if (!likeError.isNullOrBlank()) {
+                        Text(likeError!!, color = Color(0xFFFF8A80), fontSize = 12.sp)
                     }
                     if (!details?.description.isNullOrBlank()) {
                         Spacer(Modifier.height(12.dp))
