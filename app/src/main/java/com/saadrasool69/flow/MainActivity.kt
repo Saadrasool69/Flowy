@@ -51,8 +51,12 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import android.content.ComponentName
+import com.saadrasool69.flow.playback.FlowPlaybackService
 import androidx.media3.common.C
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.TrackSelectionDialogBuilder
@@ -794,33 +798,37 @@ private fun LocalVideoRow(video: DeviceVideo, onClick: () -> Unit) {
 
 @Composable
 private fun WatchVideo(title: String, uri: Uri, footer: String, onBack: () -> Unit, mimeType: String? = null, cleanupPath: String? = null) {
-    val context = LocalContext.current
-    val player = remember(uri) {
-        ExoPlayer.Builder(context).build().apply {
+    val player = rememberFlowMediaController()
+    LaunchedEffect(player, uri, mimeType) {
+        player?.let {
             val item = MediaItem.Builder().setUri(uri).apply {
                 if (!mimeType.isNullOrBlank()) setMimeType(mimeType)
             }.build()
-            setMediaItem(item)
-            prepare()
-            playWhenReady = true
+            it.setMediaItem(item)
+            it.prepare()
+            it.playWhenReady = true
         }
     }
-    DisposableEffect(player) { onDispose { player.release(); cleanupPath?.let { File(it).delete() } } }
+    DisposableEffect(player) { onDispose { cleanupPath?.let { File(it).delete() } } }
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         Row(Modifier.fillMaxWidth().background(FlowBackground).clickable(onClick = onBack).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.ArrowBack, contentDescription = "Back")
             Text("  " + title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
         }
-        AndroidView(
-            factory = { viewContext -> PlayerView(viewContext).apply {
-                this.player = player
-                useController = true
-                setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-            } },
-            update = { it.player = player },
-            modifier = Modifier.fillMaxWidth().weight(1f)
-        )
-        TrackPickerControls(player, Modifier.fillMaxWidth().background(FlowSurface).padding(horizontal = 12.dp, vertical = 6.dp))
+        if (player != null) {
+            AndroidView(
+                factory = { viewContext -> PlayerView(viewContext).apply {
+                    this.player = player
+                    useController = true
+                    setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                } },
+                update = { it.player = player },
+                modifier = Modifier.fillMaxWidth().weight(1f)
+            )
+            TrackPickerControls(player, Modifier.fillMaxWidth().background(FlowSurface).padding(horizontal = 12.dp, vertical = 6.dp))
+        } else {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = FlowAccent) }
+        }
         Text(footer, color = Color.LightGray, modifier = Modifier.fillMaxWidth().background(FlowBackground).padding(14.dp), fontSize = 12.sp)
     }
 }
@@ -843,33 +851,21 @@ private fun WatchOnlineVideo(
     var subscribed by remember(video.id) { mutableStateOf(details?.isSubscribed ?: false) }
     var subscribeBusy by remember { mutableStateOf(false) }
     var subscribeError by remember { mutableStateOf<String?>(null) }
-    val player = remember(stream.uri) {
-        val httpFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent(NewTubeStreamResolver.MEDIA_USER_AGENT)
-            .setAllowCrossProtocolRedirects(true)
-        ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
-            .setLoadControl(
-                DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(15_000, 45_000, 500, 1_000)
-                    .build()
-            )
-            .build().apply {
+    val player = rememberFlowMediaController()
+    LaunchedEffect(player, stream.uri, stream.mimeType) {
+        player?.let {
             val builder = MediaItem.Builder().setUri(stream.uri)
             if (!stream.mimeType.isNullOrBlank()) builder.setMimeType(stream.mimeType)
-            setMediaItem(builder.build())
-            prepare()
-            playWhenReady = true
+            it.setMediaItem(builder.build())
+            it.prepare()
+            it.playWhenReady = true
         }
     }
     LaunchedEffect(details?.isSubscribed) {
         if (details != null) subscribed = details.isSubscribed
     }
     DisposableEffect(player) {
-        onDispose {
-            player.release()
-            stream.cleanupPath?.let { File(it).delete() }
-        }
+        onDispose { stream.cleanupPath?.let { File(it).delete() } }
     }
     Column(Modifier.fillMaxSize().background(FlowBackground)) {
         Row(
@@ -881,18 +877,24 @@ private fun WatchOnlineVideo(
         }
         LazyColumn(Modifier.fillMaxSize()) {
             item {
-                AndroidView(
-                    factory = { viewContext -> PlayerView(viewContext).apply {
-                        this.player = player
-                        useController = true
-                        setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-                    } },
-                    update = { it.player = player },
-                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                )
+                if (player != null) {
+                    AndroidView(
+                        factory = { viewContext -> PlayerView(viewContext).apply {
+                            this.player = player
+                            useController = true
+                            setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                        } },
+                        update = { it.player = player },
+                        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                    )
+                } else {
+                    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = FlowAccent)
+                    }
+                }
             }
             item {
-                TrackPickerControls(player, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
+                if (player != null) TrackPickerControls(player, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
             }
             item {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
@@ -1046,33 +1048,19 @@ private fun WatchShortsVideo(
     onNext: () -> Unit,
     onPrevious: () -> Unit
 ) {
-    val context = LocalContext.current
-    val player = remember(stream.uri) {
-        val httpFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent(NewTubeStreamResolver.MEDIA_USER_AGENT)
-            .setAllowCrossProtocolRedirects(true)
-        ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
-            .setLoadControl(
-                DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(15_000, 45_000, 500, 1_000)
-                    .build()
-            )
-            .build()
-            .apply {
-                val item = MediaItem.Builder().setUri(stream.uri).apply {
-                    stream.mimeType?.let(::setMimeType)
-                }.build()
-                setMediaItem(item)
-                prepare()
-                playWhenReady = true
-            }
+    val player = rememberFlowMediaController()
+    LaunchedEffect(player, stream.uri, stream.mimeType) {
+        player?.let {
+            val item = MediaItem.Builder().setUri(stream.uri).apply {
+                stream.mimeType?.let(::setMimeType)
+            }.build()
+            it.setMediaItem(item)
+            it.prepare()
+            it.playWhenReady = true
+        }
     }
     DisposableEffect(player) {
-        onDispose {
-            player.release()
-            stream.cleanupPath?.let { File(it).delete() }
-        }
+        onDispose { stream.cleanupPath?.let { File(it).delete() } }
     }
     var dragDistance by remember(video.id) { mutableFloatStateOf(0f) }
     Box(
@@ -1094,18 +1082,22 @@ private fun WatchShortsVideo(
                 )
             }
     ) {
-        AndroidView(
-            factory = { viewContext ->
-                PlayerView(viewContext).apply {
-                    this.player = player
-                    useController = true
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                    setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-                }
-            },
-            update = { it.player = player },
-            modifier = Modifier.fillMaxSize()
-        )
+        if (player != null) {
+            AndroidView(
+                factory = { viewContext ->
+                    PlayerView(viewContext).apply {
+                        this.player = player
+                        useController = true
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                    }
+                },
+                update = { it.player = player },
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
+        }
         Row(
             Modifier.align(Alignment.TopStart).fillMaxWidth()
                 .background(Color.Black.copy(alpha = 0.28f))
@@ -1119,7 +1111,7 @@ private fun WatchShortsVideo(
             Modifier.align(Alignment.BottomStart).fillMaxWidth()
                 .background(Color.Black.copy(alpha = 0.35f)).padding(18.dp)
         ) {
-            TrackPickerControls(player, Modifier.fillMaxWidth())
+            if (player != null) TrackPickerControls(player, Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
             Text(video.title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 3)
             Spacer(Modifier.height(4.dp))
@@ -1221,8 +1213,30 @@ private fun DownloadList(
 }
 
 
+
 @Composable
-private fun TrackPickerControls(player: ExoPlayer, modifier: Modifier = Modifier) {
+private fun rememberFlowMediaController(): MediaController? {
+    val context = LocalContext.current
+    var controller by remember { mutableStateOf<MediaController?>(null) }
+    DisposableEffect(context) {
+        val token = SessionToken(context, ComponentName(context, FlowPlaybackService::class.java))
+        val future = MediaController.Builder(context, token).buildAsync()
+        future.addListener(
+            {
+                try { controller = future.get() } catch (_: Exception) { controller = null }
+            },
+            ContextCompat.getMainExecutor(context)
+        )
+        onDispose {
+            MediaController.releaseFuture(future)
+            controller = null
+        }
+    }
+    return controller
+}
+
+@Composable
+private fun TrackPickerControls(player: Player, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         OutlinedButton(onClick = {
