@@ -800,7 +800,9 @@ private fun DownloadList(
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(workInfos, key = { it.id }) { info ->
-            val title = info.inputData.getString(FlowDownloadWorker.KEY_TITLE) ?: "Flow video"
+            val title = info.progress.getString(FlowDownloadWorker.KEY_TITLE)
+                ?: info.outputData.getString(FlowDownloadWorker.KEY_TITLE)
+                ?: "Flow video"
             val bytes = info.progress.getLong(FlowDownloadWorker.KEY_BYTES, 0L)
             val total = info.progress.getLong(FlowDownloadWorker.KEY_TOTAL, -1L)
             val quality = info.outputData.getInt(FlowDownloadWorker.KEY_QUALITY, 0)
