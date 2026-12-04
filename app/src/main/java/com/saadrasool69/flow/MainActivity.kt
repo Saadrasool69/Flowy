@@ -264,7 +264,8 @@ private fun FlowApp() {
                     related = relatedVideos,
                     onBack = { onlineVideo = null; stream = null },
                     onVideoClick = ::openOnlineVideo,
-                    onDownload = ::startDownload
+                    onDownload = ::startDownload,
+                    downloadMessage = downloadMessage
                 )
                 onlineVideo != null && streamLoading -> CenterMessage("Preparing online playback…")
                 onlineVideo != null && streamError != null -> Column(
@@ -660,7 +661,8 @@ private fun WatchOnlineVideo(
     related: List<FlowVideo>,
     onBack: () -> Unit,
     onVideoClick: (FlowVideo) -> Unit,
-    onDownload: (FlowVideo) -> Unit
+    onDownload: (FlowVideo) -> Unit,
+    downloadMessage: String?
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -747,6 +749,9 @@ private fun WatchOnlineVideo(
                                 }
                             ) { Text(if (subscribed) "Subscribed" else "Subscribe") }
                         }
+                    }
+                    if (!downloadMessage.isNullOrBlank()) {
+                        Text(downloadMessage, color = Color(0xFF9CC3FF), fontSize = 12.sp)
                     }
                     if (!subscribeError.isNullOrBlank()) {
                         Text(subscribeError!!, color = Color(0xFFFF8A80), fontSize = 12.sp)
