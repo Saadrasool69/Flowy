@@ -88,7 +88,7 @@ class NewTubeStreamResolver(context: Context) : StreamResolver {
                 val selected = formats
                     .filter { !it.url.isNullOrBlank() && it.formatType != MediaFormat.FORMAT_TYPE_SABR }
                     .filter { it.height <= 1080 || it.height <= 0 }
-                    .maxWithOrNull(compareBy<com.liskovsoft.mediaserviceinterfaces.data.MediaFormat> { it.height }.thenBy { it.bitrate })
+                    .maxByOrNull { it.height }
                     ?: error(if (info.containsSabrFormats()) "This video is currently available only through YouTube's SABR delivery, which this mobile player has not enabled. Try another video or retry later." else "No directly playable stream is available for this video.")
                 ResolvedStream(
                     uri = selected.url,
