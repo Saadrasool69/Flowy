@@ -42,3 +42,17 @@ to be audited and integrated independently.
 The provider-neutral contracts are in place. No online provider is wired yet. Local device
 video playback remains the only verified playback path; the latest local-player commit passed
 GitHub Actions, but physical-device validation remains outstanding.
+
+
+## Service-core integration progress
+
+- Pinned `SharedModules` at `252138054d130b19de9826e45592cfb893f44f86`.
+- Pinned `MediaServiceCore` at `52fecea0b697987739813cc747148671bed3f49e`.
+- CI checkout now initializes submodules recursively.
+- Gradle settings now include the upstream `:sharedutils`, `:j2v8`, `:mediaserviceinterfaces` and `:youtubeapi` project graph.
+- The app now declares the upstream `:youtubeapi` module as a dependency.
+- Added `NewTubeRuntime` to initialize NewTube's required `GlobalPreferences` before creating its service manager.
+- Added `NewTubeCatalogProvider` to map real home, search, channel, Shorts and live catalogue responses into Flow models.
+- Added `NewTubeStreamResolver` for directly playable HLS, DASH and URL formats. SABR-only formats are explicitly rejected until the dedicated NewTube SABR Media3 data source is ported.
+- NewTube's content catalogue currently requires an authenticated account; Flow must show the device-code sign-in flow before requesting these endpoints.
+- Related-video retrieval and complete SABR playback remain unimplemented. The new source integration must pass CI before any runtime claim is made.
