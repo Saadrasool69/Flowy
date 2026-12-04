@@ -69,6 +69,7 @@ import com.saadrasool69.flow.data.provider.NewTubeRuntime
 import com.saadrasool69.flow.data.provider.NewTubeStreamResolver
 import com.saadrasool69.flow.data.provider.ResolvedStream
 import com.saadrasool69.flow.data.repository.VideoCatalogRepository
+import com.saadrasool69.flow.data.repository.FlowLibraryStore
 import io.reactivex.rxjava3.disposables.Disposable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -98,12 +99,15 @@ private fun FlowApp() {
     val repository = remember { VideoCatalogRepository(NewTubeCatalogProvider()) }
     val streamResolver = remember { NewTubeStreamResolver(context) }
     val downloadRepository = remember { FlowDownloadRepository(context) }
+    val libraryStore = remember { FlowLibraryStore(context) }
 
     var selectedTab by remember { mutableStateOf("Home") }
     var librarySection by remember { mutableStateOf("Videos") }
     var downloadWorkInfos by remember { mutableStateOf<List<WorkInfo>>(emptyList()) }
     var downloadMessage by remember { mutableStateOf<String?>(null) }
     var playlists by remember { mutableStateOf<List<FlowPlaylist>>(emptyList()) }
+    var watchHistory by remember { mutableStateOf(libraryStore.getHistory()) }
+    var savedVideos by remember { mutableStateOf(libraryStore.getSaved()) }
     var playlistsLoading by remember { mutableStateOf(false) }
     var playlistsError by remember { mutableStateOf<String?>(null) }
     var videos by remember { mutableStateOf<List<DeviceVideo>>(emptyList()) }
@@ -238,6 +242,8 @@ private fun FlowApp() {
     }
 
     fun openOnlineVideo(video: FlowVideo) {
+        libraryStore.addToHistory(video)
+        watchHistory = libraryStore.getHistory()
         shortsMode = selectedTab == "Shorts" || video.isShort
         if (shortsMode) {
             val queue = if (selectedTab == "Shorts") feed else feed.filter { it.isShort }
@@ -332,7 +338,12 @@ private fun FlowApp() {
                     onBack = { onlineVideo = null; stream = null },
                     onVideoClick = ::openOnlineVideo,
                     onDownload = ::startDownload,
-                    downloadMessage = downloadMessage
+                    downloadMessage = downloadMessage,
+                    isSaved = savedVideos.any { it.id == onlineVideo!!.id },
+                    onToggleSaved = {
+                        libraryStore.toggleSaved(onlineVideo!!)
+                        savedVideos = libraryStore.getSaved()
+                    }
                 )
                 onlineVideo != null && streamLoading && shortsMode -> ShortsPreparingScreen(
                     video = onlineVideo!!,
@@ -428,10 +439,20 @@ private fun FlowApp() {
                                 ) {
                                     Text("Your library", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                                     Spacer(Modifier.weight(1f))
-                                    Text(if (librarySection == "Videos") videos.size.toString() + " videos" else downloadWorkInfos.size.toString() + " downloads", color = Color.LightGray, fontSize = 12.sp)
+                                    Text(
+                                        when (librarySection) {
+                                            "Videos" -> videos.size.toString() + " videos"
+                                            "Downloads" -> downloadWorkInfos.size.toString() + " downloads"
+                                            "History" -> watchHistory.size.toString() + " watched"
+                                            "Saved" -> savedVideos.size.toString() + " saved"
+                                            else -> playlists.size.toString() + " playlists"
+                                        },
+                                        color = Color.LightGray,
+                                        fontSize = 12.sp
+                                    )
                                 }
                                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    listOf("Videos", "Downloads", "Playlists").forEach { section ->
+                                    listOf("Videos", "Downloads", "History", "Saved", "Playlists").forEach { section ->
                                         Text(
                                             section,
                                             modifier = Modifier.background(if (librarySection == section) FlowAccent else FlowSurface, RoundedCornerShape(18.dp))
@@ -443,7 +464,33 @@ private fun FlowApp() {
                                         )
                                     }
                                 }
-                                if (librarySection == "Playlists") {
+                                if (librarySection == "History" || librarySection == "Saved") {
+                                    val collection = if (librarySection == "History") watchHistory else savedVideos
+                                    if (collection.isEmpty()) {
+                                        CenterMessage(if (librarySection == "History") "Videos you watch will appear here." else "Save videos from the watch screen to find them here.")
+                                    } else {
+                                        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            items(collection, key = { it.id }) { item ->
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Box(Modifier.weight(1f)) {
+                                                        OnlineVideoRow(item) { openOnlineVideo(item) }
+                                                    }
+                                                    if (librarySection == "Saved") {
+                                                        Text(
+                                                            "Remove",
+                                                            modifier = Modifier.clickable {
+                                                                libraryStore.removeSaved(item.id)
+                                                                savedVideos = libraryStore.getSaved()
+                                                            }.padding(10.dp),
+                                                            color = Color(0xFFFF8A80),
+                                                            fontSize = 12.sp
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else if (librarySection == "Playlists") {
                                     when {
                                         playlistsLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                             CircularProgressIndicator(color = FlowAccent)
@@ -787,7 +834,9 @@ private fun WatchOnlineVideo(
     onBack: () -> Unit,
     onVideoClick: (FlowVideo) -> Unit,
     onDownload: (FlowVideo) -> Unit,
-    downloadMessage: String?
+    downloadMessage: String?,
+    isSaved: Boolean,
+    onToggleSaved: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -861,6 +910,7 @@ private fun WatchOnlineVideo(
                             Text(video.channelTitle ?: "", color = Color.LightGray, fontSize = 11.sp)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedButton(onClick = onToggleSaved) { Text(if (isSaved) "Saved" else "Save") }
                             OutlinedButton(onClick = { onDownload(video) }) {
                                 Icon(Icons.Default.Download, contentDescription = null)
                                 Text("Download")
