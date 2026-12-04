@@ -1247,6 +1247,7 @@ private fun DownloadList(
             val quality = info.outputData.getInt(FlowDownloadWorker.KEY_QUALITY, 0)
             val error = info.outputData.getString(FlowDownloadWorker.KEY_ERROR)
             val outputPath = info.outputData.getString(FlowDownloadWorker.KEY_OUTPUT_PATH)
+                ?: info.progress.getString(FlowDownloadWorker.KEY_OUTPUT_PATH)
             val percent = if (total > 0) ((bytes * 100) / total).toInt().coerceIn(0, 100) else 0
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 14.dp)
