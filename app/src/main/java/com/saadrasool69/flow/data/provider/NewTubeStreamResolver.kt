@@ -15,6 +15,10 @@ import java.io.File
 class NewTubeStreamResolver(context: Context) : StreamResolver {
     private val appContext = context.applicationContext
 
+    companion object {
+        const val MEDIA_USER_AGENT = "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36"
+    }
+
     /** Selects a muxed direct URL at or below 1080p for the Android system downloader. */
     suspend fun resolveDownload(video: FlowVideo): ResolvedDownload = withContext(Dispatchers.IO) {
         val info = NewTubeRuntime.serviceManager().mediaItemService.getFormatInfo(video.id)
@@ -28,7 +32,10 @@ class NewTubeStreamResolver(context: Context) : StreamResolver {
             uri = selected.url,
             title = info.title ?: video.title,
             mimeType = selected.mimeType,
-            qualityHeight = selected.height
+            qualityHeight = selected.height,
+            itag = selected.iTag,
+            contentLength = selected.clen?.toLongOrNull() ?: -1L,
+            userAgent = MEDIA_USER_AGENT
         )
     }
 
