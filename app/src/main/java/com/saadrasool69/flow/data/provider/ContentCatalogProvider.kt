@@ -28,7 +28,10 @@ data class ResolvedDownload(
     val uri: String,
     val title: String,
     val mimeType: String?,
-    val qualityHeight: Int
+    val qualityHeight: Int,
+    val itag: String,
+    val contentLength: Long,
+    val userAgent: String
 )
 
 data class ResolvedStream(
