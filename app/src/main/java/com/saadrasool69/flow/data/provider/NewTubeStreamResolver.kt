@@ -84,7 +84,7 @@ class NewTubeStreamResolver(context: Context) : StreamResolver {
                 )
             }
             else -> {
-                val formats = (info.urlFormats.orEmpty() + info.adaptiveFormats.orEmpty())
+                val formats = info.urlFormats.orEmpty()
                 val selected = formats
                     .filter { !it.url.isNullOrBlank() && it.formatType != MediaFormat.FORMAT_TYPE_SABR }
                     .filter { it.height <= 1080 || it.height <= 0 }
