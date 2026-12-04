@@ -5,6 +5,7 @@ import com.liskovsoft.mediaserviceinterfaces.ServiceManager
 import com.liskovsoft.sharedutils.prefs.GlobalPreferences
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager
 import com.liskovsoft.youtubeapi.service.YouTubeSignInService
+import com.liskovsoft.youtubeapi.service.YouTubeMediaItemService
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers
 import io.reactivex.rxjava3.disposables.Disposable
 import io.reactivex.rxjava3.schedulers.Schedulers
@@ -23,6 +24,10 @@ object NewTubeRuntime {
                 if (services == null) {
                     // Construct the sign-in service after preferences; it restores the account store.
                     YouTubeSignInService.instance()
+                    // Enable NewTube's mobile single-flight cache and media-host preconnect.
+                    // This removes duplicate /player requests and warms googlevideo before tap.
+                    YouTubeMediaItemService.setSingleFlightEnabled(true)
+                    YouTubeMediaItemService.setPreconnectMediaHost(true)
                     services = YouTubeServiceManager.instance()
                 }
             }
