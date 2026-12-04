@@ -114,6 +114,10 @@ private fun FlowApp() {
     var savedVideos by remember { mutableStateOf(libraryStore.getSaved()) }
     var playlistsLoading by remember { mutableStateOf(false) }
     var playlistsError by remember { mutableStateOf<String?>(null) }
+    var selectedPlaylist by remember { mutableStateOf<FlowPlaylist?>(null) }
+    var playlistVideos by remember { mutableStateOf<List<FlowVideo>>(emptyList()) }
+    var playlistVideosLoading by remember { mutableStateOf(false) }
+    var playlistVideosError by remember { mutableStateOf<String?>(null) }
     var videos by remember { mutableStateOf<List<DeviceVideo>>(emptyList()) }
     var permissionGranted by remember { mutableStateOf(hasVideoPermission(context)) }
     var permissionRequested by remember { mutableStateOf(false) }
@@ -170,6 +174,20 @@ private fun FlowApp() {
                     playlistsLoading = false
                 }
             }
+        }
+    }
+
+    LaunchedEffect(selectedPlaylist?.id) {
+        val playlist = selectedPlaylist ?: return@LaunchedEffect
+        playlistVideosLoading = true
+        playlistVideosError = null
+        try {
+            playlistVideos = NewTubeAccountProvider().getPlaylistVideos(playlist.id)
+        } catch (error: Exception) {
+            playlistVideosError = error.message ?: "Could not load playlist videos."
+            playlistVideos = emptyList()
+        } finally {
+            playlistVideosLoading = false
         }
     }
 
@@ -468,7 +486,29 @@ private fun FlowApp() {
                                         )
                                     }
                                 }
-                                if (librarySection == "History" || librarySection == "Saved") {
+                                if (selectedPlaylist != null) {
+                                    Column(Modifier.fillMaxSize()) {
+                                        Row(
+                                            Modifier.fillMaxWidth().clickable { selectedPlaylist = null }.padding(16.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                                            Text("  " + selectedPlaylist!!.title, fontWeight = FontWeight.Bold)
+                                        }
+                                        when {
+                                            playlistVideosLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                                CircularProgressIndicator(color = FlowAccent)
+                                            }
+                                            playlistVideosError != null -> CenterMessage(playlistVideosError!!)
+                                            playlistVideos.isEmpty() -> CenterMessage("This playlist has no visible videos.")
+                                            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                items(playlistVideos, key = { it.id }) { item ->
+                                                    OnlineVideoRow(item) { openOnlineVideo(item) }
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else if (librarySection == "History" || librarySection == "Saved") {
                                     val collection = if (librarySection == "History") watchHistory else savedVideos
                                     if (collection.isEmpty()) {
                                         CenterMessage(if (librarySection == "History") "Videos you watch will appear here." else "Save videos from the watch screen to find them here.")
@@ -522,7 +562,7 @@ private fun FlowApp() {
                                             items(playlists, key = { it.id }) { playlist ->
                                                 Row(
                                                     Modifier.fillMaxWidth().padding(horizontal = 14.dp)
-                                                        .background(FlowSurface, RoundedCornerShape(12.dp)).padding(14.dp),
+                                                        .background(FlowSurface, RoundedCornerShape(12.dp)).clickable { selectedPlaylist = playlist }.padding(14.dp),
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     Icon(Icons.Default.Folder, contentDescription = null, tint = FlowAccent)
