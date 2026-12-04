@@ -17,9 +17,10 @@ class NewTubeAccountProvider : FlowAccountProvider {
         NewTubeRuntime.serviceManager().signInService.signInObserve().blockingSubscribe()
     }
 
-    override suspend fun signOut() = withContext(Dispatchers.IO) {
+    override suspend fun signOut(): Unit = withContext(Dispatchers.IO) {
         val service = NewTubeRuntime.serviceManager().signInService
         service.selectedAccount?.let(service::removeAccount)
+        Unit
     }
 
     override suspend fun getCurrentAccount(): FlowAccount? = withContext(Dispatchers.IO) {
