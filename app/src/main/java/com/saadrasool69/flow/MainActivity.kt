@@ -57,6 +57,7 @@ import com.saadrasool69.flow.data.provider.ResolvedStream
 import com.saadrasool69.flow.data.repository.VideoCatalogRepository
 import io.reactivex.rxjava3.core.disposables.Disposable
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -105,6 +106,12 @@ private fun FlowApp() {
     ) { result ->
         permissionGranted = result.values.any { it } || hasVideoPermission(context)
         permissionRequested = true
+    }
+
+    LaunchedEffect(Unit) {
+        // NewTube restores persisted accounts asynchronously after GlobalPreferences initializes.
+        delay(500)
+        signedIn = NewTubeRuntime.isSignedIn()
     }
 
     LaunchedEffect(permissionGranted) {
