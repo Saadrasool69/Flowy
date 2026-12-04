@@ -691,7 +691,9 @@ private fun AccountScreen(
         Text("Flow settings", fontWeight = FontWeight.Bold)
         Text("Playback engine: Media3", color = Color.LightGray, modifier = Modifier.padding(top = 8.dp))
         Text("Online services: NewTube MediaServiceCore", color = Color.LightGray, modifier = Modifier.padding(top = 4.dp))
-        Text("Downloads and full background playback are still being integrated.", color = Color.LightGray, modifier = Modifier.padding(top = 4.dp))
+        Text("Downloads: background queue, progress, cancel and offline playback.", color = Color.LightGray, modifier = Modifier.padding(top = 4.dp))
+        Text("Audio and subtitle track selectors are available when the stream provides those tracks.", color = Color.LightGray, modifier = Modifier.padding(top = 4.dp))
+        Text("Full background playback controls are still in progress.", color = Color.LightGray, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
