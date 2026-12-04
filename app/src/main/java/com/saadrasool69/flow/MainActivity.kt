@@ -314,8 +314,6 @@ private fun FlowApp() {
 
     fun openOnlineVideo(video: FlowVideo) {
         miniVideo = video
-        libraryStore.addToHistory(video)
-        watchHistory = libraryStore.getHistory()
         shortsMode = selectedTab == "Shorts" || video.isShort
         if (shortsMode) {
             val queue = if (selectedTab == "Shorts") feed else feed.filter { it.isShort }
@@ -331,8 +329,11 @@ private fun FlowApp() {
         scope.launch {
             try {
                 val resolved = streamResolver.resolve(video)
-                if (onlineVideo?.id == video.id) stream = resolved
-                else resolved.cleanupPath?.let { File(it).delete() }
+                if (onlineVideo?.id == video.id) {
+                    stream = resolved
+                    libraryStore.addToHistory(video)
+                    watchHistory = libraryStore.getHistory()
+                } else resolved.cleanupPath?.let { File(it).delete() }
             } catch (error: Exception) {
                 if (onlineVideo?.id == video.id) {
                     streamError = error.message ?: "Could not resolve this video."
