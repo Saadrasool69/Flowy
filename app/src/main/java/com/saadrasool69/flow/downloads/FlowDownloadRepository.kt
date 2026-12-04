@@ -243,11 +243,6 @@ class FlowDownloadRepository(context: Context) {
             .put(FlowDownloadWorker.KEY_DURATION, video.durationMs ?: 0L)
         appContext.getSharedPreferences("flow_download_inputs", Context.MODE_PRIVATE)
             .edit().putString(id.toString(), json.toString()).apply()
-        val videoId = data.getString(FlowDownloadWorker.KEY_VIDEO_ID)
-        if (!videoId.isNullOrBlank()) {
-            appContext.getSharedPreferences("flow_download_current", Context.MODE_PRIVATE)
-                .edit().putString(videoId, id.toString()).apply()
-        }
         appContext.getSharedPreferences("flow_download_current", Context.MODE_PRIVATE)
             .edit().putString(video.id, id.toString()).apply()
     }
@@ -262,6 +257,11 @@ class FlowDownloadRepository(context: Context) {
             .put(FlowDownloadWorker.KEY_DURATION, data.getLong(FlowDownloadWorker.KEY_DURATION, 0L))
         appContext.getSharedPreferences("flow_download_inputs", Context.MODE_PRIVATE)
             .edit().putString(id.toString(), json.toString()).apply()
+        val videoId = data.getString(FlowDownloadWorker.KEY_VIDEO_ID)
+        if (!videoId.isNullOrBlank()) {
+            appContext.getSharedPreferences("flow_download_current", Context.MODE_PRIVATE)
+                .edit().putString(videoId, id.toString()).apply()
+        }
     }
 
     private fun loadInput(info: WorkInfo): Data {
