@@ -66,7 +66,7 @@ class FlowDownloadWorker(
             }
 
             setForeground(createForegroundInfo(title, 0))
-            setProgress(workDataOf(KEY_TITLE to title))
+            setProgress(workDataOf(KEY_TITLE to title, KEY_OUTPUT_PATH to file.absolutePath))
             val fetcher = FlowStreamFetcher()
             val bytes = withContext(Dispatchers.IO) {
                 fetcher.fetch(
@@ -187,6 +187,7 @@ class FlowDownloadRepository(context: Context) {
     suspend fun delete(info: WorkInfo): Boolean = withContext(Dispatchers.IO) {
         workManager.cancelWorkById(info.id).result.get()
         val path = info.outputData.getString(FlowDownloadWorker.KEY_OUTPUT_PATH)
+            ?: info.progress.getString(FlowDownloadWorker.KEY_OUTPUT_PATH)
         val videoId = info.tags.firstOrNull { it.startsWith("flow_video_id:") }?.substringAfter("flow_video_id:")
         val root = File(
             contextMoviesDirectory(),
