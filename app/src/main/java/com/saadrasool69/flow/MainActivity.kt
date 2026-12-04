@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -44,9 +45,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.core.content.ContextCompat
@@ -131,10 +129,7 @@ private fun FlowApp() {
     var stream by remember { mutableStateOf<ResolvedStream?>(null) }
     var streamLoading by remember { mutableStateOf(false) }
     var streamError by remember { mutableStateOf<String?>(null) }
-    var shortsMode by remember { mutableStateOf(false) }
-    var shortsQueue by remember { mutableStateOf<List<FlowVideo>>(emptyList()) }
-    var shortsIndex by remember { mutableIntStateOf(0) }
-    var feed by remember { mutableStateOf<List<FlowVideo>>(emptyList()) }
+remove shorts state    var feed by remember { mutableStateOf<List<FlowVideo>>(emptyList()) }
     var relatedVideos by remember { mutableStateOf<List<FlowVideo>>(emptyList()) }
     var selectedChannelId by remember { mutableStateOf<String?>(null) }
     var selectedChannelTitle by remember { mutableStateOf("Channel") }
@@ -251,8 +246,8 @@ private fun FlowApp() {
     }
 
     LaunchedEffect(signedIn, selectedTab, activeSearch) {
-        val onlineTabs = listOf("Home", "Shorts", "Subscriptions", "Music", "Live")
-        if (!signedIn || selectedTab !in onlineTabs) {
+        val onlineTabs = if (signedIn) listOf("Home", "Subscriptions", "Music", "Live") else listOf("Home", "Music", "Live")
+        if (selectedTab !in onlineTabs) {
             feed = emptyList()
             feedNextPageToken = null
             return@LaunchedEffect
@@ -262,7 +257,6 @@ private fun FlowApp() {
         try {
             val page = when {
                 activeSearch.isNotBlank() && selectedTab == "Home" -> repository.search(activeSearch)
-                selectedTab == "Shorts" -> repository.shorts()
                 selectedTab == "Subscriptions" -> repository.subscriptions()
                 selectedTab == "Music" -> repository.music()
                 selectedTab == "Live" -> repository.live()
@@ -272,8 +266,7 @@ private fun FlowApp() {
             feedNextPageToken = page.nextPageToken
             // Warm the first few visible items before a tap. NewTube's speculative path
             // populates its short-lived format cache without disturbing active playback.
-            val warmCount = if (selectedTab == "Shorts") 5 else 2
-            page.items.take(warmCount).forEach { item ->
+            page.items.take(2).forEach { item ->
                 launch {
                     try { streamResolver.prefetch(item) } catch (_: Exception) { /* retry on tap */ }
                 }
@@ -298,7 +291,6 @@ private fun FlowApp() {
             try {
                 val page = when {
                     activeSearch.isNotBlank() && selectedTab == "Home" -> repository.search(activeSearch, token)
-                    selectedTab == "Shorts" -> repository.shorts(token)
                     selectedTab == "Subscriptions" -> repository.subscriptions(token)
                     selectedTab == "Music" -> repository.music(token)
                     selectedTab == "Live" -> repository.live(token)
@@ -316,12 +308,6 @@ private fun FlowApp() {
 
     fun openOnlineVideo(video: FlowVideo) {
         miniVideo = video
-        shortsMode = selectedTab == "Shorts" || video.isShort
-        if (shortsMode) {
-            val queue = if (selectedTab == "Shorts") feed else feed.filter { it.isShort }
-            shortsQueue = queue.ifEmpty { listOf(video) }
-            shortsIndex = shortsQueue.indexOfFirst { it.id == video.id }.coerceAtLeast(0)
-        }
         onlineVideo = video
         relatedVideos = emptyList()
         watchDetails = null
@@ -346,21 +332,11 @@ private fun FlowApp() {
         }
     }
 
-    fun moveShorts(delta: Int) {
-        if (shortsQueue.isEmpty()) return
-        val nextIndex = (shortsIndex + delta).coerceIn(0, shortsQueue.lastIndex)
-        if (nextIndex != shortsIndex) {
-            shortsIndex = nextIndex
-            openOnlineVideo(shortsQueue[nextIndex])
-        }
-    }
-
     fun openChannel(channelId: String, title: String) {
         selectedChannelId = channelId
         selectedChannelTitle = title
         onlineVideo = null
         stream = null
-        shortsMode = false
     }
 
     fun startDownload(video: FlowVideo) {
@@ -397,6 +373,16 @@ private fun FlowApp() {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://yt.be/activate")))
     }
 
+    BackHandler(enabled = selectedChannelId != null || selectedPlaylist != null || localVideo != null || onlineVideo != null || selectedTab != "Home") {
+        when {
+            selectedChannelId != null -> selectedChannelId = null
+            selectedPlaylist != null -> { selectedPlaylist = null; playlistVideos = emptyList() }
+            localVideo != null -> localVideo = null
+            onlineVideo != null -> { onlineVideo = null; stream = null; streamLoading = false; streamError = null }
+            selectedTab != "Home" -> { selectedTab = "Home"; activeSearch = "" }
+        }
+    }
+
     MaterialTheme {
         Surface(Modifier.fillMaxSize(), color = FlowBackground, contentColor = Color.White) {
             when {
@@ -415,13 +401,6 @@ private fun FlowApp() {
                     footer = "Playing from device storage",
                     onBack = { localVideo = null }
                 )
-                onlineVideo != null && stream != null && shortsMode -> WatchShortsVideo(
-                    video = onlineVideo!!,
-                    stream = stream!!,
-                    onBack = { onlineVideo = null; stream = null; shortsMode = false },
-                    onNext = { moveShorts(1) },
-                    onPrevious = { moveShorts(-1) }
-                )
                 onlineVideo != null && stream != null -> WatchOnlineVideo(
                     video = onlineVideo!!,
                     stream = stream!!,
@@ -438,10 +417,6 @@ private fun FlowApp() {
                         libraryStore.toggleSaved(onlineVideo!!)
                         savedVideos = libraryStore.getSaved()
                     }
-                )
-                onlineVideo != null && streamLoading && shortsMode -> ShortsPreparingScreen(
-                    video = onlineVideo!!,
-                    onBack = { onlineVideo = null; shortsMode = false }
                 )
                 onlineVideo != null && streamLoading -> PlaybackPreparingScreen(
                     video = onlineVideo!!,
@@ -498,7 +473,6 @@ private fun FlowApp() {
                             NavigationBar(containerColor = FlowSurface) {
                             listOf(
                                 Triple("Home", Icons.Default.Home, "Home"),
-                                Triple("Shorts", Icons.Default.PlayArrow, "Shorts"),
                                 Triple("Subscriptions", Icons.Default.Subscriptions, "Subscriptions"),
                                 Triple("Library", Icons.Default.Folder, "Library"),
                                 Triple("Me", Icons.Default.Person, "Me")
@@ -518,24 +492,20 @@ private fun FlowApp() {
                         when (selectedTab) {
                             "Home" -> {
                                 CategoryStrip { category -> selectedTab = category; activeSearch = "" }
-                                if (!signedIn) {
-                                    OnlineSignInPanel(signInCode, signInMessage, ::beginSignIn, ::openActivationPage)
-                                } else {
-                                    OnlineFeed(
-                                        videos = feed,
-                                        loading = feedLoading,
-                                        error = feedError,
-                                        emptyMessage = "No videos were returned.",
-                                        onVideoClick = ::openOnlineVideo,
-                                        onRefresh = { activeSearch = searchQuery.trim() },
-                                        hasMore = feedNextPageToken != null,
-                                        loadingMore = feedLoadingMore,
-                                        onLoadMore = ::loadMoreFeed
-                                    )
-                                }
+                                OnlineFeed(
+                                    videos = feed,
+                                    loading = feedLoading,
+                                    error = feedError,
+                                    emptyMessage = "No videos were returned.",
+                                    onVideoClick = ::openOnlineVideo,
+                                    onRefresh = { activeSearch = searchQuery.trim() },
+                                    hasMore = feedNextPageToken != null,
+                                    loadingMore = feedLoadingMore,
+                                    onLoadMore = ::loadMoreFeed
+                                )
                             }
-                            "Shorts", "Subscriptions", "Music", "Live" -> {
-                                if (!signedIn) {
+                            "Subscriptions", "Music", "Live" -> {
+                                if (selectedTab == "Subscriptions" && !signedIn) {
                                     OnlineSignInPanel(signInCode, signInMessage, ::beginSignIn, ::openActivationPage)
                                 } else {
                                     OnlineFeed(
@@ -831,7 +801,7 @@ private fun OnlineSignInPanel(code: String?, message: String?, onConnect: () -> 
         Text("Connect your YouTube account", fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Text(
-            "Connect to load your real home feed, search, Shorts, music and subscriptions through NewTube's service core.",
+            "Connect to load your subscriptions and account features. Public videos can be browsed without connecting.",
             color = Color.LightGray
         )
         Spacer(Modifier.height(18.dp))
@@ -1151,30 +1121,6 @@ private fun WatchOnlineVideo(
                             Text(details?.author ?: video.channelTitle ?: "Channel", fontWeight = FontWeight.SemiBold)
                             Text(video.channelTitle ?: "", color = Color.LightGray, fontSize = 11.sp)
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedButton(
-                                enabled = !likeBusy,
-                                onClick = {
-                                    likeBusy = true
-                                    likeError = null
-                                    scope.launch {
-                                        try {
-                                            onLike(video.id, !liked)
-                                            liked = !liked
-                                        } catch (error: Exception) {
-                                            likeError = error.message ?: "Like action failed."
-                                        } finally {
-                                            likeBusy = false
-                                        }
-                                    }
-                                }
-                            ) { Text(if (liked) "Liked" else "Like") }
-                            OutlinedButton(onClick = onToggleSaved) { Text(if (isSaved) "Saved" else "Save") }
-                            OutlinedButton(onClick = { onDownload(video) }) {
-                                Icon(Icons.Default.Download, contentDescription = null)
-                                Text("Download")
-                            }
-                        }
                         if (video.channelId != null) {
                             Button(
                                 enabled = !subscribeBusy,
@@ -1195,6 +1141,30 @@ private fun WatchOnlineVideo(
                                     }
                                 }
                             ) { Text(if (subscribed) "Subscribed" else "Subscribe") }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedButton(modifier = Modifier.weight(1f), enabled = !likeBusy, onClick = {
+                            likeBusy = true
+                            likeError = null
+                            scope.launch {
+                                try {
+                                    onLike(video.id, !liked)
+                                    liked = !liked
+                                } catch (error: Exception) {
+                                    likeError = error.message ?: "Like action failed."
+                                } finally {
+                                    likeBusy = false
+                                }
+                            }
+                        }) { Text(if (liked) "Liked" else "Like") }
+                        OutlinedButton(modifier = Modifier.weight(1f), onClick = onToggleSaved) {
+                            Text(if (isSaved) "Saved" else "Save")
+                        }
+                        OutlinedButton(modifier = Modifier.weight(1f), onClick = { onDownload(video) }) {
+                            Icon(Icons.Default.Download, contentDescription = null)
+                            Text("Download")
                         }
                     }
                     if (!downloadMessage.isNullOrBlank()) {
@@ -1258,133 +1228,6 @@ private fun PlaybackPreparingScreen(video: FlowVideo, onBack: () -> Unit) {
                 Spacer(Modifier.height(12.dp))
                 Text("Starting playback…", color = Color.LightGray)
             }
-        }
-    }
-}
-
-@Composable
-private fun ShortsPreparingScreen(video: FlowVideo, onBack: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        if (!video.thumbnailUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = video.thumbnailUrl,
-                contentDescription = video.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)))
-        Column(
-            Modifier.align(Alignment.Center),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            CircularProgressIndicator(color = Color.White)
-            Spacer(Modifier.height(12.dp))
-            Text("Loading Short…", color = Color.White)
-        }
-        Row(
-            Modifier.align(Alignment.TopStart).fillMaxWidth().clickable(onClick = onBack).padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
-            Text("  Shorts", color = Color.White, fontWeight = FontWeight.Bold)
-        }
-        Text(
-            video.title,
-            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp),
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-private fun WatchShortsVideo(
-    video: FlowVideo,
-    stream: ResolvedStream,
-    onBack: () -> Unit,
-    onNext: () -> Unit,
-    onPrevious: () -> Unit
-) {
-    val player = rememberFlowMediaController()
-    LaunchedEffect(player, stream.uri, stream.mimeType) {
-        player?.let {
-            val item = MediaItem.Builder().setUri(stream.uri)
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(video.title)
-                        .setArtist(video.channelTitle)
-                        .setArtworkUri(video.thumbnailUrl?.let(Uri::parse))
-                        .build()
-                )
-                .apply { stream.mimeType?.let(::setMimeType) }
-                .build()
-            it.setMediaItem(item)
-            it.prepare()
-            it.playWhenReady = true
-        }
-    }
-    DisposableEffect(player) {
-        onDispose { stream.cleanupPath?.let { File(it).delete() } }
-    }
-    var dragDistance by remember(video.id) { mutableFloatStateOf(0f) }
-    Box(
-        Modifier.fillMaxSize().background(Color.Black)
-            .pointerInput(video.id) {
-                detectVerticalDragGestures(
-                    onDragStart = { dragDistance = 0f },
-                    onVerticalDrag = { change, amount ->
-                        change.consume()
-                        dragDistance += amount
-                    },
-                    onDragEnd = {
-                        when {
-                            dragDistance < -80f -> onNext()
-                            dragDistance > 80f -> onPrevious()
-                        }
-                        dragDistance = 0f
-                    }
-                )
-            }
-    ) {
-        if (player != null) {
-            AndroidView(
-                factory = { viewContext ->
-                    PlayerView(viewContext).apply {
-                        this.player = player
-                        useController = true
-                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                        setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-                    }
-                },
-                update = { it.player = player },
-                modifier = Modifier.fillMaxSize()
-            )
-        } else {
-            CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
-        }
-        Row(
-            Modifier.align(Alignment.TopStart).fillMaxWidth()
-                .background(Color.Black.copy(alpha = 0.28f))
-                .clickable(onClick = onBack).padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
-            Text("  Shorts", color = Color.White, fontWeight = FontWeight.Bold)
-        }
-        Column(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                .background(Color.Black.copy(alpha = 0.35f)).padding(18.dp)
-        ) {
-            if (player != null) TrackPickerControls(player, Modifier.fillMaxWidth())
-            Spacer(Modifier.height(8.dp))
-            Text(video.title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 3)
-            Spacer(Modifier.height(4.dp))
-            Text(video.channelTitle ?: "", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
-            Spacer(Modifier.height(8.dp))
-            Text("Swipe up for next • Swipe down for previous", color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp)
         }
     }
 }
