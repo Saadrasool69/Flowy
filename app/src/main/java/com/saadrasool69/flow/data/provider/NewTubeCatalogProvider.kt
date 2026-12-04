@@ -60,6 +60,18 @@ class NewTubeCatalogProvider : ContentCatalogProvider {
             mapGroups(groups)
         }
 
+    override suspend fun getMusicFeed(pageToken: String?): VideoPage = withContext(Dispatchers.IO) {
+        if (pageToken != null) return@withContext continuePage(pageToken)
+        val groups = NewTubeRuntime.serviceManager().contentService.musicObserve.blockingFirst().orEmpty()
+        mapGroups(groups)
+    }
+
+    override suspend fun getSubscriptionsFeed(pageToken: String?): VideoPage = withContext(Dispatchers.IO) {
+        if (pageToken != null) return@withContext continuePage(pageToken)
+        val group = NewTubeRuntime.serviceManager().contentService.subscriptions
+        mapGroups(listOfNotNull(group))
+    }
+
     private fun continuePage(token: String): VideoPage {
         val group = pendingPages.remove(token) ?: return VideoPage(emptyList())
         val next = NewTubeRuntime.serviceManager().contentService.continueGroup(group)
