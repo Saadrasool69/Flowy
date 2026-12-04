@@ -173,12 +173,18 @@ class FlowDownloadRepository(context: Context) {
             .addTag("flow_video_id:" + video.id)
             .build()
         saveInput(request.id, video)
-        workManager.enqueueUniqueWork("flow-download-" + video.id, ExistingWorkPolicy.KEEP, request)
+        workManager.enqueueUniqueWork("flow-download-" + video.id, ExistingWorkPolicy.REPLACE, request)
         return request.id
     }
 
-    suspend fun getDownloads(): List<WorkInfo> =
-        withContext(Dispatchers.IO) { workManager.getWorkInfosByTag(FlowDownloadWorker.TAG).get() }
+    suspend fun getDownloads(): List<WorkInfo> = withContext(Dispatchers.IO) {
+        val current = appContext.getSharedPreferences("flow_download_current", Context.MODE_PRIVATE)
+        workManager.getWorkInfosByTag(FlowDownloadWorker.TAG).get().filter { info ->
+            val videoId = info.tags.firstOrNull { it.startsWith("flow_video_id:") }?.substringAfter("flow_video_id:")
+            videoId.isNullOrBlank() || current.getString(videoId, null) == null ||
+                current.getString(videoId, null) == info.id.toString()
+        }
+    }
 
     fun cancel(id: UUID) {
         workManager.cancelWorkById(id)
@@ -196,9 +202,12 @@ class FlowDownloadRepository(context: Context) {
         val file = path?.let { File(it).canonicalFile }
         val safe = file != null && file.path.startsWith(root.path + File.separator)
         val removed = if (safe && file!!.exists()) file.delete() else safe
-        if (!videoId.isNullOrBlank()) workManager.cancelUniqueWork("flow-download-" + videoId).result.get()
         appContext.getSharedPreferences("flow_download_inputs", Context.MODE_PRIVATE)
             .edit().remove(info.id.toString()).apply()
+        if (!videoId.isNullOrBlank()) {
+            val current = appContext.getSharedPreferences("flow_download_current", Context.MODE_PRIVATE)
+            if (current.getString(videoId, null) == info.id.toString()) current.edit().remove(videoId).apply()
+        }
         workManager.pruneWork().result.get()
         removed
     }
@@ -234,6 +243,13 @@ class FlowDownloadRepository(context: Context) {
             .put(FlowDownloadWorker.KEY_DURATION, video.durationMs ?: 0L)
         appContext.getSharedPreferences("flow_download_inputs", Context.MODE_PRIVATE)
             .edit().putString(id.toString(), json.toString()).apply()
+        val videoId = data.getString(FlowDownloadWorker.KEY_VIDEO_ID)
+        if (!videoId.isNullOrBlank()) {
+            appContext.getSharedPreferences("flow_download_current", Context.MODE_PRIVATE)
+                .edit().putString(videoId, id.toString()).apply()
+        }
+        appContext.getSharedPreferences("flow_download_current", Context.MODE_PRIVATE)
+            .edit().putString(video.id, id.toString()).apply()
     }
 
     private fun saveInput(id: UUID, data: Data) {
