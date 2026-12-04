@@ -23,4 +23,4 @@ Open this project in Android Studio with JDK 17 and Android SDK 35 or newer. The
 
 ## Project status
 
-The initial commit establishes the native Android foundation and CI. Features are added incrementally and must not be described as complete until implemented and tested on a device.
+The app now includes a real Media3 playback path, MediaSession background playback, a mini-player, paginated catalogue feeds, channel and playlist detail screens, local watch history and saved videos, authenticated like/subscribe actions, and a WorkManager download library with progress, pause/resume, retry, storage checks and safe cleanup. GitHub Actions verifies compilation, but provider behavior, stream availability and device-specific playback still require physical-device testing. Unofficial stream resolution may change or become unavailable; no unrestricted download or ad-free guarantee is made.
