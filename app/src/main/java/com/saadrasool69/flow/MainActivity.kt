@@ -52,6 +52,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.MediaMetadata
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import android.content.ComponentName
@@ -1023,9 +1024,10 @@ private fun WatchVideo(title: String, uri: Uri, footer: String, onBack: () -> Un
     val player = rememberFlowMediaController()
     LaunchedEffect(player, uri, mimeType) {
         player?.let {
-            val item = MediaItem.Builder().setUri(uri).apply {
-                if (!mimeType.isNullOrBlank()) setMimeType(mimeType)
-            }.build()
+            val item = MediaItem.Builder().setUri(uri)
+                .setMediaMetadata(MediaMetadata.Builder().setTitle(title).build())
+                .apply { if (!mimeType.isNullOrBlank()) setMimeType(mimeType) }
+                .build()
             it.setMediaItem(item)
             it.prepare()
             it.playWhenReady = true
@@ -1082,6 +1084,13 @@ private fun WatchOnlineVideo(
     LaunchedEffect(player, stream.uri, stream.mimeType) {
         player?.let {
             val builder = MediaItem.Builder().setUri(stream.uri)
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(video.title)
+                        .setArtist(video.channelTitle)
+                        .setArtworkUri(video.thumbnailUrl?.let(Uri::parse))
+                        .build()
+                )
             if (!stream.mimeType.isNullOrBlank()) builder.setMimeType(stream.mimeType)
             it.setMediaItem(builder.build())
             it.prepare()
@@ -1298,9 +1307,16 @@ private fun WatchShortsVideo(
     val player = rememberFlowMediaController()
     LaunchedEffect(player, stream.uri, stream.mimeType) {
         player?.let {
-            val item = MediaItem.Builder().setUri(stream.uri).apply {
-                stream.mimeType?.let(::setMimeType)
-            }.build()
+            val item = MediaItem.Builder().setUri(stream.uri)
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(video.title)
+                        .setArtist(video.channelTitle)
+                        .setArtworkUri(video.thumbnailUrl?.let(Uri::parse))
+                        .build()
+                )
+                .apply { stream.mimeType?.let(::setMimeType) }
+                .build()
             it.setMediaItem(item)
             it.prepare()
             it.playWhenReady = true
