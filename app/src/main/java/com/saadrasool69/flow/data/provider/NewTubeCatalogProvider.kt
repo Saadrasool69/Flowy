@@ -2,6 +2,7 @@ package com.saadrasool69.flow.data.provider
 
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem
+import java.util.concurrent.ConcurrentHashMap
 import com.saadrasool69.flow.data.model.FlowVideo
 import com.saadrasool69.flow.data.model.VideoPage
 import com.saadrasool69.flow.data.model.VideoQuery
@@ -16,7 +17,17 @@ import java.util.concurrent.ConcurrentHashMap
  * Network calls are always made on Dispatchers.IO.
  */
 class NewTubeCatalogProvider : ContentCatalogProvider {
+    companion object {
+        private val videoItems = ConcurrentHashMap<String, MediaItem>()
+    }
+
     private val pendingPages = ConcurrentHashMap<String, MediaGroup>()
+
+    suspend fun setLiked(videoId: String, liked: Boolean) = withContext(Dispatchers.IO) {
+        val item = videoItems[videoId] ?: error("Video details are no longer available. Reopen it from the feed and try again.")
+        val service = NewTubeRuntime.serviceManager().mediaItemService
+        if (liked) service.setLike(item) else service.removeLike(item)
+    }
 
     override suspend fun getHomeFeed(pageToken: String?, pageSize: Int): VideoPage =
         withContext(Dispatchers.IO) {
@@ -91,6 +102,7 @@ class NewTubeCatalogProvider : ContentCatalogProvider {
 
     private fun mapItem(item: MediaItem): FlowVideo? {
         val videoId = item.videoId ?: return null
+        videoItems[videoId] = item
         return FlowVideo(
             id = videoId,
             title = item.title ?: "Untitled video",
