@@ -10,7 +10,6 @@ import io.reactivex.rxjava3.core.Observable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Adapter from NewTube's MediaServiceCore catalogue to Flow's provider-neutral models.
