@@ -756,7 +756,7 @@ private fun MiniPlayerBar(
             color = FlowAccent,
             fontWeight = FontWeight.Bold
         )
-        Text("×", modifier = Modifier.clickable(onClick = onClose).padding(8.dp), color = Color.LightGray)
+        Text("×", modifier = Modifier.clickable { player?.stop(); onClose() }.padding(8.dp), color = Color.LightGray)
     }
 }
 
