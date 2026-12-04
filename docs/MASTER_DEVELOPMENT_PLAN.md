@@ -1,0 +1,148 @@
+# Flow — Master Product & Engineering Plan
+
+**Repository:** `Saadrasool69/Flowy`  
+**Reference:** `Saadrasool69/newtube` (technical reference only)  
+**Package:** `com.saadrasool69.flow`  
+**Target device:** Infinix Hot 50i-class Android hardware  
+**Product direction:** Independent, lightweight Android video app with a familiar creator-video experience and Flow's own visual identity.
+
+This is the source of truth for scope, sequencing and acceptance. A screen is not a feature until its data and actions work.
+
+## Product scope
+
+### Main navigation
+- Home: paginated video feed with thumbnails, titles, channel identity and real watch actions.
+- Subscriptions: signed-in user's subscriptions and their recent uploads.
+- Shorts: vertical swipe feed, per-item actions and real playback.
+- Music: music-oriented browse/search surfaces; do not claim a catalogue until a source is integrated.
+- Live: live content discovery and playback where available.
+- Downloads: queue, progress, pause/resume, cancel, completed files and offline playback.
+- Library/Profile: history, playlists, liked/saved content, account details and settings.
+- Search: query suggestions, results, filters and navigation to channel/watch pages.
+- Watch: player, metadata, channel actions, related videos, comments only if a supported data source exists.
+
+### Account and data
+- Google sign-in only through an approved, tested authentication approach.
+- Fetch account-bound subscriptions and playlists only after successful authorization.
+- Store tokens securely; never commit client secrets, refresh tokens, keystores or API keys.
+- Provide signed-out, loading, empty, offline, rate-limited and recoverable-error states.
+- Never fabricate account data or present sample cards as live content.
+
+### Playback and downloads
+- Adopt AndroidX Media3 / ExoPlayer, following NewTube's verified 1.10.1 stack.
+- Support common adaptive and progressive streams (DASH/HLS) when a valid source resolver provides them.
+- Provide play/pause, seek, duration, orientation/fullscreen, audio and subtitle track selection.
+- Background playback and notification/media controls via MediaSessionService after foreground playback is stable.
+- Downloads: explicit queue, progress, cancellation, retry, storage checks, integrity checks and offline playback.
+- Enforce a maximum selected source quality of 1080p; do not upscale.
+- Local device video browsing and playback must work independently of any online provider.
+
+## Technology decisions
+
+| Area | Decision |
+|---|---|
+| App UI | Kotlin + Jetpack Compose (retain Flow's current foundation) |
+| Player | AndroidX Media3 ExoPlayer 1.10.1 |
+| Streaming transports | Media3 OkHttp data source; assess Cronet integration from NewTube after dependency audit |
+| Images | Glide or Coil; choose one after dependency/size comparison |
+| Account/data | NewTube MediaServiceCore / SharedModules only after source, compatibility and license audit |
+| Local media | Android MediaStore + scoped storage |
+| Background playback | Media3 MediaSession + foreground service |
+| Persistence | Room/DataStore only where required |
+| CI | GitHub Actions, JDK 17 initially; pin compatible AGP/Gradle and SDK versions |
+
+Do not import NewTube's entire application or its old root build blindly. Its repository uses Java/Android Views, custom modules and two submodules; Flow currently uses Kotlin/Compose. Reuse narrowly behind Flow-owned interfaces.
+
+## Phased implementation
+
+### Phase 0 — Audit and architecture (in progress)
+- [x] Verify Flow's current files, package, Gradle setup and CI.
+- [x] Verify NewTube's player stack and submodule references.
+- [x] Record known YouTube API / unofficial resolver limitations.
+- [x] Publish NewTube technology integration plan.
+- [ ] Inspect all candidate service modules and their licenses/dependency requirements.
+- [ ] Lock architecture and dependency versions before service integration.
+
+**Exit:** architecture document, dependency matrix and licensing notes reviewed.
+
+### Phase 1 — Real app foundation (start now)
+- [ ] Replace the static demo shell with functional navigation and screen state.
+- [ ] Add Media3 and implement local video discovery.
+- [ ] Implement a real watch/player screen with controls and lifecycle handling.
+- [ ] Add search over local library and a real Downloads/Library foundation.
+- [ ] Add runtime media permissions and empty/error states.
+- [ ] Verify debug build and test local playback on a physical Android device.
+
+**Exit:** app lists actual device videos and plays a selected file; no fake content.
+
+### Phase 2 — Flow UI parity
+- [ ] Rebuild the supplied HTML prototype in Compose: home/feed, chips, tabs, Shorts grid/player, watch, channel, profile/library and mini-player.
+- [ ] Use real models and navigation arguments; no hard-coded placeholder video cards.
+- [ ] Add thumbnail loading, skeleton/loading/error states and responsive layouts.
+- [ ] Validate visual parity against the supplied demo.
+
+**Exit:** every visible navigation item opens a meaningful implemented screen.
+
+### Phase 3 — Online catalogue and account
+- [ ] Integrate a supported service/resolver behind repository interfaces.
+- [ ] Implement search, metadata, channel pages, feeds and pagination.
+- [ ] Implement account sign-in and secure token storage.
+- [ ] Load subscriptions and playlists from the authorized account.
+- [ ] Add graceful handling for service changes, rate limits and unavailable content.
+
+**Exit:** real online results and authorized account data are visible and refresh correctly.
+
+### Phase 4 — Streaming player
+- [ ] Resolve real source formats and attach them to Media3.
+- [ ] Add audio/subtitle selection and language labels.
+- [ ] Add orientation/fullscreen, PiP if stable, and background playback.
+- [ ] Add MediaSession notification and headset/Bluetooth controls.
+- [ ] Test network changes, stream expiry, retries and lifecycle transitions.
+
+**Exit:** real online videos play reliably on target hardware.
+
+### Phase 5 — Downloads
+- [ ] Integrate supported stream fetching and storage handling.
+- [ ] Add quality selection up to 1080p only when available.
+- [ ] Add queue, progress, pause/resume, cancel, retry and cleanup.
+- [ ] Verify downloaded media can be played offline.
+- [ ] Document provider restrictions; do not promise downloads where not supported.
+
+**Exit:** end-to-end download and offline playback tests pass.
+
+### Phase 6 — Shorts, Music, Live and social surfaces
+- [ ] Vertical Shorts playback and gesture navigation.
+- [ ] Music browsing and audio/background playback.
+- [ ] Live discovery and stream state.
+- [ ] Like/save/subscribe actions only when backed by authenticated supported APIs.
+- [ ] Comments only if an approved source supports them.
+
+**Exit:** each feature has real data/actions, or is clearly marked unavailable rather than faked.
+
+### Phase 7 — Quality, privacy and release
+- [ ] Performance profiling on Infinix Hot 50i-class device.
+- [ ] Memory, startup, scrolling, battery and network tests.
+- [ ] Accessibility, dark theme, rotation and process-death tests.
+- [ ] Dependency/license/security audit and secret scan.
+- [ ] Release signing configured by user outside repository.
+- [ ] CI debug/release builds and install/upgrade validation.
+
+**Exit:** release candidate passes build, functional, device, privacy and license checks.
+
+## Definition of done
+
+A feature is done only when:
+1. It is connected to real data or a real system API.
+2. Its primary and failure paths work.
+3. It survives navigation and lifecycle changes.
+4. It has a test or repeatable device verification.
+5. CI compiles the exact commit.
+6. The user is told what was actually verified and what remains.
+
+## Risks and honest constraints
+
+- YouTube Data API v3 does not provide unrestricted playback stream URLs or a general-purpose media download endpoint.
+- NewTube-style unofficial stream resolution can break when the upstream service changes and may be subject to service terms. Do not present this as guaranteed or official.
+- Removing Flow-inserted ads is within Flow's control; removing advertisements served by an external service cannot be promised.
+- NewTube and its submodules have separate code/dependency/license obligations. Audit each before copying or shipping.
+- The user must supply any OAuth client configuration/secrets through secure configuration, never as committed repository files.
