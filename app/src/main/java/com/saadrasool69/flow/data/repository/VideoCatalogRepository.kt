@@ -32,6 +32,12 @@ class VideoCatalogRepository(
     suspend fun live(pageToken: String? = null): VideoPage =
         requireProvider().getLiveVideos(pageToken)
 
+    suspend fun music(pageToken: String? = null): VideoPage =
+        requireProvider().getMusicFeed(pageToken)
+
+    suspend fun subscriptions(pageToken: String? = null): VideoPage =
+        requireProvider().getSubscriptionsFeed(pageToken)
+
     private fun requireProvider(): ContentCatalogProvider =
         checkNotNull(provider) { "Online catalogue provider is not configured." }
 }
