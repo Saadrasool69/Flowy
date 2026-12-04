@@ -68,18 +68,19 @@ Do not import NewTube's entire application or its old root build blindly. Its re
 **Exit:** architecture document, dependency matrix and licensing notes reviewed.
 
 ### Phase 1 — Real app foundation (start now)
-- [ ] Replace the static demo shell with complete functional navigation and screen state.
+- [x] Replace the static demo shell with native navigation and real screen state for the implemented sections.
 - [x] Add Media3 and implement local video discovery.
 - [x] Implement a real watch/player screen with controls and lifecycle handling.
-- [x] Add search over local library (Downloads/Library still need persistent foundations).
+- [x] Add local video discovery plus online search and paginated feed loading.
 - [x] Add runtime media permission request and basic empty/error states.
 - [x] Verify debug build in GitHub Actions (latest local-player commit succeeded; physical-device playback remains pending).
 
 **Exit:** app lists actual device videos and plays a selected file; no fake content.
 
 ### Phase 2 — Flow UI parity
-- [ ] Rebuild the supplied HTML prototype in Compose: home/feed, chips, tabs, Shorts grid/player, watch, channel, profile/library and mini-player.
-- [ ] Use real models and navigation arguments; no hard-coded placeholder video cards.
+- [x] Implement native home/feed, category tabs, watch, channel, library and mini-player foundations.
+- [ ] Complete visual parity: Shorts grid, richer channel/profile surfaces and final responsive polish.
+- [x] Use real video models for feeds, watch, channel and library navigation; no hard-coded sample online cards.
 - [ ] Add thumbnail loading, skeleton/loading/error states and responsive layouts.
 - [ ] Validate visual parity against the supplied demo.
 
@@ -87,18 +88,18 @@ Do not import NewTube's entire application or its old root build blindly. Its re
 
 ### Phase 3 — Online catalogue and account
 - [ ] Integrate a supported service/resolver behind repository interfaces.
-- [ ] Implement search, metadata, channel pages, feeds and pagination.
+- [x] Implement search, watch metadata, channel pages, feeds and pagination (provider/device verification pending).
 - [ ] Implement account sign-in and secure token storage.
 - [x] Add account adapter for subscriptions and playlists; expose playlist listing in Library (live account verification pending).
-- [ ] Add graceful handling for service changes, rate limits and unavailable content.
+- [x] Add loading, empty, retry and unavailable-content states; broader rate-limit and upstream-change testing remains.
 
 **Exit:** real online results and authorized account data are visible and refresh correctly.
 
 ### Phase 4 — Streaming player
 - [ ] Resolve real source formats and attach them to Media3.
 - [x] Add audio/subtitle track selection dialogs (stream/device verification pending).
-- [ ] Add orientation/fullscreen, PiP if stable, and background playback.
-- [ ] Add MediaSession notification and headset/Bluetooth controls.
+- [x] Add MediaSessionService-backed background playback and a mini-player bar; orientation/fullscreen and PiP remain.
+- [x] Add MediaSession notification, lock-screen and headset/Bluetooth control integration (physical-device verification pending).
 - [ ] Test network changes, stream expiry, retries and lifecycle transitions.
 
 **Exit:** real online videos play reliably on target hardware.
@@ -109,17 +110,17 @@ Do not import NewTube's entire application or its old root build blindly. Its re
 - [x] Add background download queue, progress, cancellation, retry-on-network-failure and offline-file opening.
 - [x] Add pause/resume controls using WorkManager cancellation and resumable partial files when the same source format remains available.
 - [x] Add completed/failed/cancelled download deletion with app-private path validation.
-- [ ] Add storage-space preflight and end-to-end file integrity verification.
-- [ ] Verify downloaded media can be played offline.
+- [x] Add storage-space preflight and expected-length/non-empty file checks; full hash-based integrity verification remains.
+- [ ] Verify downloaded media can be played offline on the target phone.
 - [ ] Document provider restrictions; do not promise downloads where not supported.
 
 **Exit:** end-to-end download and offline playback tests pass.
 
 ### Phase 6 — Shorts, Music, Live and social surfaces
-- [ ] Vertical Shorts playback and gesture navigation.
-- [ ] Music browsing and audio/background playback.
-- [ ] Live discovery and stream state.
-- [ ] Like/save/subscribe actions only when backed by authenticated supported APIs.
+- [x] Add vertical Shorts playback and swipe gesture navigation (source availability/device verification pending).
+- [x] Add Music catalogue browsing and background-capable MediaSession playback; dedicated audio-only mode and device verification remain.
+- [x] Add Live catalogue discovery and playback routing (live stream availability varies by provider).
+- [x] Add local saved videos and authenticated like/subscribe/unsubscribe actions where NewTube exposes supported account operations.
 - [ ] Comments only if an approved source supports them.
 
 **Exit:** each feature has real data/actions, or is clearly marked unavailable rather than faked.
@@ -183,8 +184,8 @@ A feature is done only when:
 ## Progress update — playback controls and account library
 
 - Added audio-track and subtitle-track selection dialogs to local playback, online watch playback and Shorts playback. Availability depends on tracks actually present in the selected stream; this has not yet been verified on a physical device.
-- Exposed the connected account's playlist list in Library > Playlists, with loading, empty, error and retry states. Playlist item playback/navigation remains unfinished.
-- Confirmed the existing download implementation includes a WorkManager background queue, progress reporting, cancellation, bounded chunk fetching with retry behavior, 1080p resolver cap, and opening completed files for offline playback. Pause/resume controls, storage checks, integrity verification and deletion/cleanup UI remain unfinished.
+- Exposed connected playlists in Library > Playlists and added playlist detail loading with video playback navigation.
+- Download implementation includes WorkManager queue, progress, pause/resume using partial range files, retry, 1080p cap, storage preflight, expected-length checks, completed-file playback and safe deletion of completed/partial files.
 - Latest earlier CI run 47406452967 succeeded for commit 22a34b5fb4f79c45e5d36b69b151d853ac3ccfd1. Newer commits for track selection and playlist UI have been pushed; their CI result is not yet available at this update.
 
 
@@ -194,5 +195,7 @@ A feature is done only when:
 - Completed download deletion validates the target path is inside Flow's app-specific Movies directory before deleting; it also cancels work and prunes finished WorkManager records.
 - Audio and subtitle selection dialogs are present on local, online and Shorts players.
 - Library exposes device videos, downloads and connected-account playlist listings. Playlist detail playback, history and saved/favorites persistence are not yet implemented.
-- Remaining major release blockers: MediaSessionService/background audio controls; persistent watch history and saved videos; playlist item navigation; full channel/creator screens and actions; robust Music/Live source validation; search filters/pagination; storage/integrity tests; physical-device playback and lifecycle tests; dependency/license/security review.
-- Build status: the track-selection commit and playlist UI commit have passed CI. CI for the newer download management commits is still running; do not treat the current HEAD as build-verified until the latest run completes.
+- Remaining major release blockers: physical-device playback and MediaSession notification verification; orientation/fullscreen/PiP; richer channel/profile screens; playlist pagination and management; search filters/suggestions; audio-only Music mode; comments (no supported endpoint integrated); robust Music/Live source validation; hash-based download integrity; dependency/license/security review and target-device performance profiling.
+- Implemented in code since the previous update: persistent on-device watch history and saved videos; playlist detail pages; channel pages; paginated feed/search loading; MediaSessionService-backed background playback and mini-player; authenticated like/unlike and subscribe/unsubscribe actions; download storage preflight, file checks and partial-file cleanup.
+- CI: commits 05b02d4 and d7b714f have passed GitHub Actions, confirming the MediaSession and download metadata/storage changes compile. Later playlist, pagination, channel and mini-player commits have individual successful CI runs where noted in Actions; the latest HEAD still needs its own completed run before it is called build-verified.
+- Physical-device playback, account operations, background notification behavior, and offline download tests remain unverified until installed and exercised on the Infinix Hot 50i.
