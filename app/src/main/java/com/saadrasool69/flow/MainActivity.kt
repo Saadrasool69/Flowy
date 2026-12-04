@@ -46,8 +46,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.consume
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.core.content.ContextCompat
@@ -230,9 +230,11 @@ private fun FlowApp() {
                 if (onlineVideo?.id == video.id) stream = resolved
                 else resolved.cleanupPath?.let { File(it).delete() }
             } catch (error: Exception) {
-                streamError = error.message ?: "Could not resolve this video."
+                if (onlineVideo?.id == video.id) {
+                    streamError = error.message ?: "Could not resolve this video."
+                }
             } finally {
-                streamLoading = false
+                if (onlineVideo?.id == video.id) streamLoading = false
             }
         }
     }
@@ -826,6 +828,157 @@ private fun WatchOnlineVideo(
                     OnlineVideoRow(item) { onVideoClick(item) }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PlaybackPreparingScreen(video: FlowVideo, onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(FlowBackground)) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onBack).padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+            Text("  ${video.title}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (!video.thumbnailUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = video.thumbnailUrl,
+                contentDescription = video.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+            )
+        }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                CircularProgressIndicator(color = FlowAccent)
+                Spacer(Modifier.height(12.dp))
+                Text("Starting playback…", color = Color.LightGray)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShortsPreparingScreen(video: FlowVideo, onBack: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (!video.thumbnailUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = video.thumbnailUrl,
+                contentDescription = video.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)))
+        Column(
+            Modifier.align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            CircularProgressIndicator(color = Color.White)
+            Spacer(Modifier.height(12.dp))
+            Text("Loading Short…", color = Color.White)
+        }
+        Row(
+            Modifier.align(Alignment.TopStart).fillMaxWidth().clickable(onClick = onBack).padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
+            Text("  Shorts", color = Color.White, fontWeight = FontWeight.Bold)
+        }
+        Text(
+            video.title,
+            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp),
+            color = Color.White,
+            fontWeight = FontWeight.Bold,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun WatchShortsVideo(
+    video: FlowVideo,
+    stream: ResolvedStream,
+    onBack: () -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit
+) {
+    val context = LocalContext.current
+    val player = remember(stream.uri) {
+        val httpFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent(NewTubeStreamResolver.MEDIA_USER_AGENT)
+            .setAllowCrossProtocolRedirects(true)
+        ExoPlayer.Builder(context)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
+            .build()
+            .apply {
+                val item = MediaItem.Builder().setUri(stream.uri).apply {
+                    stream.mimeType?.let(::setMimeType)
+                }.build()
+                setMediaItem(item)
+                prepare()
+                playWhenReady = true
+            }
+    }
+    DisposableEffect(player) {
+        onDispose {
+            player.release()
+            stream.cleanupPath?.let { File(it).delete() }
+        }
+    }
+    var dragDistance by remember(video.id) { mutableFloatStateOf(0f) }
+    Box(
+        Modifier.fillMaxSize().background(Color.Black)
+            .pointerInput(video.id) {
+                detectVerticalDragGestures(
+                    onDragStart = { dragDistance = 0f },
+                    onVerticalDrag = { change, amount ->
+                        change.consume()
+                        dragDistance += amount
+                    },
+                    onDragEnd = {
+                        when {
+                            dragDistance < -80f -> onNext()
+                            dragDistance > 80f -> onPrevious()
+                        }
+                        dragDistance = 0f
+                    }
+                )
+            }
+    ) {
+        AndroidView(
+            factory = { viewContext ->
+                PlayerView(viewContext).apply {
+                    this.player = player
+                    useController = true
+                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                    setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                }
+            },
+            update = { it.player = player },
+            modifier = Modifier.fillMaxSize()
+        )
+        Row(
+            Modifier.align(Alignment.TopStart).fillMaxWidth()
+                .background(Color.Black.copy(alpha = 0.28f))
+                .clickable(onClick = onBack).padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
+            Text("  Shorts", color = Color.White, fontWeight = FontWeight.Bold)
+        }
+        Column(
+            Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                .background(Color.Black.copy(alpha = 0.35f)).padding(18.dp)
+        ) {
+            Text(video.title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 3)
+            Spacer(Modifier.height(4.dp))
+            Text(video.channelTitle ?: "", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+            Spacer(Modifier.height(8.dp))
+            Text("Swipe up for next • Swipe down for previous", color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp)
         }
     }
 }
