@@ -24,6 +24,13 @@ interface StreamResolver {
     suspend fun resolve(video: FlowVideo): ResolvedStream
 }
 
+data class ResolvedDownload(
+    val uri: String,
+    val title: String,
+    val mimeType: String?,
+    val qualityHeight: Int
+)
+
 data class ResolvedStream(
     val uri: String,
     val mimeType: String? = null,
