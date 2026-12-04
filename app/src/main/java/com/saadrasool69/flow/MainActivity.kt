@@ -372,7 +372,19 @@ private fun FlowApp() {
                                     DownloadList(
                                         workInfos = downloadWorkInfos,
                                         message = downloadMessage,
-                                        onCancel = { id -> downloadRepository.cancel(id) }
+                                        onCancel = { id -> downloadRepository.cancel(id) },
+                                        onOpen = { path, title ->
+                                            val file = File(path)
+                                            if (file.exists()) {
+                                                localVideo = DeviceVideo(
+                                                    id = path.hashCode().toLong(),
+                                                    title = title,
+                                                    uri = Uri.fromFile(file),
+                                                    durationMs = 0L,
+                                                    sizeBytes = file.length()
+                                                )
+                                            }
+                                        }
                                     )
                                 } else if (!permissionGranted) {
                                     PermissionPrompt({ permissionLauncher.launch(videoPermissions()) }, permissionRequested)
@@ -771,7 +783,8 @@ private fun WatchOnlineVideo(
 private fun DownloadList(
     workInfos: List<WorkInfo>,
     message: String?,
-    onCancel: (UUID) -> Unit
+    onCancel: (UUID) -> Unit,
+    onOpen: (path: String, title: String) -> Unit
 ) {
     if (!message.isNullOrBlank()) {
         Text(message, color = Color.LightGray, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp))
@@ -787,9 +800,15 @@ private fun DownloadList(
             val total = info.progress.getLong(FlowDownloadWorker.KEY_TOTAL, -1L)
             val quality = info.outputData.getInt(FlowDownloadWorker.KEY_QUALITY, 0)
             val error = info.outputData.getString(FlowDownloadWorker.KEY_ERROR)
+            val outputPath = info.outputData.getString(FlowDownloadWorker.KEY_OUTPUT_PATH)
             val percent = if (total > 0) ((bytes * 100) / total).toInt().coerceIn(0, 100) else 0
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp).background(FlowSurface, RoundedCornerShape(12.dp)).padding(12.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp)
+                    .background(FlowSurface, RoundedCornerShape(12.dp))
+                    .clickable(enabled = info.state == WorkInfo.State.SUCCEEDED && outputPath != null) {
+                        outputPath?.let { onOpen(it, title) }
+                    }
+                    .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(Icons.Default.Download, contentDescription = null, tint = FlowAccent, modifier = Modifier.size(30.dp))
@@ -812,8 +831,7 @@ private fun DownloadList(
                         LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
                     }
                     if (info.state == WorkInfo.State.SUCCEEDED) {
-                        val path = info.outputData.getString(FlowDownloadWorker.KEY_OUTPUT_PATH)
-                        if (!path.isNullOrBlank()) Text(File(path).name, color = Color.Gray, fontSize = 10.sp)
+                        if (!outputPath.isNullOrBlank()) Text(File(outputPath).name + " • Tap to play offline", color = Color.Gray, fontSize = 10.sp)
                     }
                 }
                 if (info.state == WorkInfo.State.RUNNING || info.state == WorkInfo.State.ENQUEUED || info.state == WorkInfo.State.BLOCKED) {
