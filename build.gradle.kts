@@ -13,7 +13,6 @@ subprojects {
     afterEvaluate {
         extensions.findByType(LibraryExtension::class.java)?.apply {
             compileSdk = 36
-            defaultConfig.targetSdk = 36
         }
         extensions.findByType(ApplicationExtension::class.java)?.apply {
             compileSdk = 36
