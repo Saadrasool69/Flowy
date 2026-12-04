@@ -5,6 +5,9 @@ import com.saadrasool69.flow.data.provider.FlowAccount
 import com.saadrasool69.flow.data.provider.FlowChannel
 import com.saadrasool69.flow.data.provider.FlowPlaylist
 import com.saadrasool69.flow.data.provider.FlowAccountProvider
+import com.liskovsoft.mediaserviceinterfaces.data.MediaItem
+import com.saadrasool69.flow.data.model.FlowVideo
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -13,6 +16,31 @@ import kotlinx.coroutines.withContext
  * no OAuth credentials or refresh tokens are stored in Flow source code.
  */
 class NewTubeAccountProvider : FlowAccountProvider {
+    companion object {
+        private val playlistItems = ConcurrentHashMap<String, MediaItem>()
+    }
+
+    suspend fun getPlaylistVideos(playlistId: String): List<FlowVideo> = withContext(Dispatchers.IO) {
+        val item = playlistItems[playlistId] ?: error("Playlist details are no longer available. Refresh your playlists.")
+        val group = NewTubeRuntime.serviceManager().contentService.getGroup(item)
+            ?: return@withContext emptyList()
+        group.mediaItems.orEmpty().mapNotNull { media ->
+            val id = media.videoId ?: return@mapNotNull null
+            FlowVideo(
+                id = id,
+                title = media.title ?: "Untitled video",
+                channelId = media.channelId,
+                channelTitle = media.author,
+                thumbnailUrl = media.cardImageUrl,
+                durationMs = media.durationMs.takeIf { it > 0 },
+                viewCount = null,
+                publishedAt = media.productionDate,
+                description = media.secondTitle?.toString(),
+                isLive = media.isLive,
+                isShort = media.isShorts
+            )
+        }
+    }
     override suspend fun signIn() = withContext(Dispatchers.IO) {
         NewTubeRuntime.serviceManager().signInService.signInObserve().blockingSubscribe()
     }
@@ -50,8 +78,10 @@ class NewTubeAccountProvider : FlowAccountProvider {
             val group = NewTubeRuntime.serviceManager().contentService.playlistsObserve.blockingFirst()
             AccountPage(
                 items = group?.mediaItems.orEmpty().map { item ->
+                    val playlistId = item.playlistId ?: item.videoId ?: item.id.toString()
+                    playlistItems[playlistId] = item
                     FlowPlaylist(
-                        id = item.playlistId ?: item.videoId ?: item.id.toString(),
+                        id = playlistId,
                         title = item.title ?: "Playlist",
                         itemCount = 0
                     )
