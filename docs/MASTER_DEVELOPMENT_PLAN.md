@@ -68,12 +68,12 @@ Do not import NewTube's entire application or its old root build blindly. Its re
 **Exit:** architecture document, dependency matrix and licensing notes reviewed.
 
 ### Phase 1 — Real app foundation (start now)
-- [ ] Replace the static demo shell with functional navigation and screen state.
-- [ ] Add Media3 and implement local video discovery.
-- [ ] Implement a real watch/player screen with controls and lifecycle handling.
-- [ ] Add search over local library and a real Downloads/Library foundation.
-- [ ] Add runtime media permissions and empty/error states.
-- [ ] Verify debug build and test local playback on a physical Android device.
+- [ ] Replace the static demo shell with complete functional navigation and screen state.
+- [x] Add Media3 and implement local video discovery.
+- [x] Implement a real watch/player screen with controls and lifecycle handling.
+- [x] Add search over local library (Downloads/Library still need persistent foundations).
+- [x] Add runtime media permission request and basic empty/error states.
+- [x] Verify debug build in GitHub Actions (latest local-player commit succeeded; physical-device playback remains pending).
 
 **Exit:** app lists actual device videos and plays a selected file; no fake content.
 
@@ -165,3 +165,13 @@ A feature is done only when:
 - Flow should not import `:youtubeapi` as a single isolated folder: its module graph expects `:mediaserviceinterfaces`, `:sharedutils`, `:j2v8` and shared version constants. The exact native ABIs, license notices, Gradle compatibility and APK size impact must be checked before enabling it.
 - The MIT license files were confirmed at the root of both `SharedModules` and `MediaServiceCore`. Third-party dependency licenses remain a separate required audit.
 - The current local Media3 implementation intentionally does not depend on the YouTube resolver. This keeps the first playback milestone independently testable and avoids shipping a half-integrated native resolver.
+
+
+## Progress update — provider boundary
+
+- Added provider-neutral `FlowVideo`, `VideoPage` and `VideoQuery` models.
+- Added `ContentCatalogProvider`, `StreamResolver` and `FlowAccountProvider` contracts.
+- Added `VideoCatalogRepository` so UI/application code can access catalogue operations without importing NewTube implementation classes.
+- Added `docs/ONLINE_SERVICE_ADAPTER_DESIGN.md` with the adapter integration sequence and limitations.
+- NewTube service source inspection confirms the online service manager is backed by a large Java service graph. The current `youtubeapi` module directly depends on `:sharedutils`, `:mediaserviceinterfaces`, Retrofit/Gson/JSONPath, Cronet, RxJava, WebKit, NanoJSON and `:j2v8`. This validates that importing only `youtubeapi` or copying a single service class would not compile.
+- The provider-neutral contracts are committed, but no remote provider is wired yet. The CI run for the latest adapter commit is still running; wait for its final result before marking it build-verified.
