@@ -3,6 +3,7 @@ package com.saadrasool69.flow
 import android.Manifest
 import android.content.ContentUris
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -14,48 +15,28 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.Subscriptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,24 +45,28 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import com.saadrasool69.flow.data.model.FlowVideo
+import com.saadrasool69.flow.data.provider.NewTubeAccountProvider
+import com.saadrasool69.flow.data.provider.NewTubeCatalogProvider
+import com.saadrasool69.flow.data.provider.NewTubeRuntime
+import com.saadrasool69.flow.data.provider.NewTubeStreamResolver
+import com.saadrasool69.flow.data.provider.ResolvedStream
+import com.saadrasool69.flow.data.repository.VideoCatalogRepository
+import io.reactivex.rxjava3.core.disposables.Disposable
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val FlowBackground = Color(0xFF0B0D12)
 private val FlowSurface = Color(0xFF171B24)
 private val FlowAccent = Color(0xFF4D8DFF)
 
-data class DeviceVideo(
-    val id: Long,
-    val title: String,
-    val uri: Uri,
-    val durationMs: Long,
-    val sizeBytes: Long
-)
+data class DeviceVideo(val id: Long, val title: String, val uri: Uri, val durationMs: Long, val sizeBytes: Long)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        NewTubeRuntime.initialize(applicationContext)
         setContent { FlowApp() }
     }
 }
@@ -89,52 +74,163 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun FlowApp() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val repository = remember { VideoCatalogRepository(NewTubeCatalogProvider()) }
+    val streamResolver = remember { NewTubeStreamResolver() }
+
     var selectedTab by remember { mutableStateOf("Home") }
     var videos by remember { mutableStateOf<List<DeviceVideo>>(emptyList()) }
     var permissionGranted by remember { mutableStateOf(hasVideoPermission(context)) }
     var permissionRequested by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
-    var playingVideo by remember { mutableStateOf<DeviceVideo?>(null) }
-    var loading by remember { mutableStateOf(false) }
+    var activeSearch by remember { mutableStateOf("") }
+    var localVideo by remember { mutableStateOf<DeviceVideo?>(null) }
+    var onlineVideo by remember { mutableStateOf<FlowVideo?>(null) }
+    var stream by remember { mutableStateOf<ResolvedStream?>(null) }
+    var streamLoading by remember { mutableStateOf(false) }
+    var streamError by remember { mutableStateOf<String?>(null) }
+    var feed by remember { mutableStateOf<List<FlowVideo>>(emptyList()) }
+    var feedLoading by remember { mutableStateOf(false) }
+    var feedError by remember { mutableStateOf<String?>(null) }
+    var signedIn by remember { mutableStateOf(NewTubeRuntime.isSignedIn()) }
+    var signInCode by remember { mutableStateOf<String?>(null) }
+    var signInMessage by remember { mutableStateOf<String?>(null) }
+    var signInDisposable by remember { mutableStateOf<Disposable?>(null) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        permissionGranted = granted
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        permissionGranted = result.values.any { it } || hasVideoPermission(context)
         permissionRequested = true
     }
 
     LaunchedEffect(permissionGranted) {
         if (permissionGranted) {
-            loading = true
             videos = withContext(Dispatchers.IO) { queryDeviceVideos(context) }
-            loading = false
         }
+    }
+
+    LaunchedEffect(signedIn, selectedTab, activeSearch) {
+        val onlineTabs = listOf("Home", "Shorts", "Subscriptions", "Music", "Live")
+        if (!signedIn || selectedTab !in onlineTabs) {
+            feed = emptyList()
+            return@LaunchedEffect
+        }
+        feedLoading = true
+        feedError = null
+        try {
+            val page = when {
+                activeSearch.isNotBlank() && selectedTab == "Home" -> repository.search(activeSearch)
+                selectedTab == "Shorts" -> repository.shorts()
+                selectedTab == "Subscriptions" -> repository.subscriptions()
+                selectedTab == "Music" -> repository.music()
+                selectedTab == "Live" -> repository.live()
+                else -> repository.home()
+            }
+            feed = page.items
+        } catch (error: Exception) {
+            feedError = error.message ?: "Unable to load online videos."
+            feed = emptyList()
+        } finally {
+            feedLoading = false
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { signInDisposable?.dispose() }
+    }
+
+    fun openOnlineVideo(video: FlowVideo) {
+        onlineVideo = video
+        stream = null
+        streamError = null
+        streamLoading = true
+        scope.launch {
+            try {
+                stream = streamResolver.resolve(video)
+            } catch (error: Exception) {
+                streamError = error.message ?: "Could not resolve this video."
+            } finally {
+                streamLoading = false
+            }
+        }
+    }
+
+    fun beginSignIn() {
+        if (signInDisposable != null) return
+        signInMessage = "Waiting for the sign-in code…"
+        signInDisposable = NewTubeRuntime.beginSignIn(
+            onUserCode = { code ->
+                signInCode = code
+                signInMessage = "Enter this code on YouTube's device activation page."
+            },
+            onComplete = {
+                signedIn = NewTubeRuntime.isSignedIn()
+                signInMessage = if (signedIn) "YouTube account connected." else "Sign-in completed. Refresh the account state."
+                signInDisposable = null
+                signInCode = null
+            },
+            onError = { error ->
+                signInMessage = error.message ?: "Sign-in failed. Please try again."
+                signInDisposable = null
+            }
+        )
+    }
+
+    fun openActivationPage() {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://yt.be/activate")))
     }
 
     MaterialTheme {
         Surface(Modifier.fillMaxSize(), color = FlowBackground, contentColor = Color.White) {
-            if (playingVideo != null) {
-                WatchLocalVideo(video = playingVideo!!, onBack = { playingVideo = null })
-            } else {
-                Scaffold(
+            when {
+                localVideo != null -> WatchVideo(
+                    title = localVideo!!.title,
+                    uri = localVideo!!.uri,
+                    footer = "Playing from device storage",
+                    onBack = { localVideo = null }
+                )
+                onlineVideo != null && stream != null -> WatchOnlineVideo(
+                    video = onlineVideo!!,
+                    stream = stream!!,
+                    onBack = { onlineVideo = null; stream = null }
+                )
+                onlineVideo != null && streamLoading -> CenterMessage("Preparing online playback…")
+                onlineVideo != null && streamError != null -> Column(
+                    Modifier.fillMaxSize().padding(24.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(streamError!!, color = Color.LightGray)
+                    Spacer(Modifier.height(16.dp))
+                    Button(onClick = { onlineVideo?.let(::openOnlineVideo) }) { Text("Try again") }
+                    OutlinedButton(onClick = { onlineVideo = null; streamError = null }) { Text("Back") }
+                }
+                else -> Scaffold(
                     containerColor = FlowBackground,
                     topBar = {
-                        Column(Modifier.fillMaxWidth().background(FlowBackground).padding(horizontal = 18.dp, vertical = 14.dp)) {
+                        Column(Modifier.fillMaxWidth().background(FlowBackground).padding(horizontal = 18.dp, vertical = 12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("FLOW", fontSize = 24.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                                Text("FLOW", fontSize = 25.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
                                 Spacer(Modifier.weight(1f))
-                                Icon(Icons.Default.Search, contentDescription = "Search", tint = Color.White)
+                                Text(
+                                    if (signedIn) "CONNECTED" else "NOT CONNECTED",
+                                    color = if (signedIn) Color(0xFF7AD9A4) else Color.LightGray,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
-                            if (selectedTab == "Home" || selectedTab == "Library") {
+                            if (selectedTab == "Home") {
                                 Spacer(Modifier.height(10.dp))
                                 OutlinedTextField(
                                     value = searchQuery,
                                     onValueChange = { searchQuery = it },
                                     modifier = Modifier.fillMaxWidth(),
                                     singleLine = true,
-                                    placeholder = { Text("Search videos on this device") },
-                                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }
+                                    placeholder = { Text("Search videos") },
+                                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                    keyboardActions = KeyboardActions(onSearch = { activeSearch = searchQuery.trim() })
                                 )
                             }
                         }
@@ -143,15 +239,16 @@ private fun FlowApp() {
                         NavigationBar(containerColor = FlowSurface) {
                             listOf(
                                 Triple("Home", Icons.Default.Home, "Home"),
-                                Triple("Downloads", Icons.Default.Download, "Downloads"),
+                                Triple("Shorts", Icons.Default.PlayArrow, "Shorts"),
+                                Triple("Subscriptions", Icons.Default.Subscriptions, "Subscriptions"),
                                 Triple("Library", Icons.Default.Folder, "Library"),
                                 Triple("Me", Icons.Default.Person, "Me")
                             ).forEach { (label, icon, tab) ->
                                 NavigationBarItem(
                                     selected = selectedTab == tab,
-                                    onClick = { selectedTab = tab },
+                                    onClick = { selectedTab = tab; activeSearch = "" },
                                     icon = { Icon(icon, contentDescription = label) },
-                                    label = { Text(label) }
+                                    label = { Text(label, maxLines = 1) }
                                 )
                             }
                         }
@@ -159,42 +256,217 @@ private fun FlowApp() {
                 ) { padding ->
                     Column(Modifier.fillMaxSize().padding(padding)) {
                         when (selectedTab) {
-                            "Home", "Library" -> {
+                            "Home" -> {
+                                CategoryStrip { category -> selectedTab = category; activeSearch = "" }
+                                if (!signedIn) {
+                                    OnlineSignInPanel(signInCode, signInMessage, ::beginSignIn, ::openActivationPage)
+                                } else {
+                                    OnlineFeed(feed, feedLoading, feedError, "No videos were returned.", ::openOnlineVideo) {
+                                        activeSearch = searchQuery.trim()
+                                    }
+                                }
+                            }
+                            "Shorts", "Subscriptions", "Music", "Live" -> {
+                                if (!signedIn) {
+                                    OnlineSignInPanel(signInCode, signInMessage, ::beginSignIn, ::openActivationPage)
+                                } else {
+                                    OnlineFeed(feed, feedLoading, feedError, "No items are available in this section.", ::openOnlineVideo) {
+                                        activeSearch = ""
+                                    }
+                                }
+                            }
+                            "Library" -> {
                                 Row(
-                                    Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+                                    Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(if (selectedTab == "Home") "On your device" else "Your library", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                    Text("Your library", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                                     Spacer(Modifier.weight(1f))
-                                    Text("${videos.size} videos", color = Color.LightGray, fontSize = 12.sp)
+                                    Text(videos.size.toString() + " videos", color = Color.LightGray, fontSize = 12.sp)
                                 }
-                                when {
-                                    !permissionGranted -> PermissionPrompt(
-                                        onGrant = { permissionLauncher.launch(videoPermission()) },
-                                        requested = permissionRequested
-                                    )
-                                    loading -> CenterMessage("Scanning your videos…")
-                                    else -> {
-                                        val filtered = videos.filter { it.title.contains(searchQuery, ignoreCase = true) }
-                                        if (filtered.isEmpty()) {
-                                            CenterMessage(if (searchQuery.isBlank()) "No videos found on this device" else "No matching videos")
-                                        } else {
-                                            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                items(filtered, key = { it.id }) { video ->
-                                                    VideoRow(video = video, onClick = { playingVideo = video })
-                                                }
-                                            }
+                                if (!permissionGranted) {
+                                    PermissionPrompt({ permissionLauncher.launch(videoPermissions()) }, permissionRequested)
+                                } else if (videos.isEmpty()) {
+                                    CenterMessage("No videos found on this device.")
+                                } else {
+                                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(videos, key = { it.id }) { video ->
+                                            LocalVideoRow(video) { localVideo = video }
                                         }
                                     }
                                 }
                             }
-                            "Downloads" -> CenterMessage("No downloads yet. Online download support is scheduled for a later milestone.")
-                            else -> CenterMessage("Flow account, subscriptions and playlists will appear here after account integration.")
+                            "Me" -> AccountScreen(
+                                signedIn = signedIn,
+                                signInMessage = signInMessage,
+                                onConnect = ::beginSignIn,
+                                onOpenActivation = ::openActivationPage,
+                                onSignOut = {
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) { NewTubeAccountProvider().signOut() }
+                                        signedIn = false
+                                        feed = emptyList()
+                                        signInMessage = "Account disconnected."
+                                    }
+                                }
+                            )
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CategoryStrip(onSelect: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("Music", "Live").forEach { label ->
+            Text(
+                label,
+                modifier = Modifier.background(FlowSurface, RoundedCornerShape(18.dp))
+                    .clickable { onSelect(label) }.padding(horizontal = 16.dp, vertical = 8.dp),
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+@Composable
+private fun OnlineSignInPanel(code: String?, message: String?, onConnect: () -> Unit, onOpenActivation: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(26.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(Icons.Default.Subscriptions, contentDescription = null, tint = FlowAccent, modifier = Modifier.size(52.dp))
+        Spacer(Modifier.height(14.dp))
+        Text("Connect your YouTube account", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Connect to load your real home feed, search, Shorts, music and subscriptions through NewTube's service core.",
+            color = Color.LightGray
+        )
+        Spacer(Modifier.height(18.dp))
+        Button(onClick = onConnect) { Text("Connect account") }
+        if (code != null) {
+            Spacer(Modifier.height(18.dp))
+            Text("YOUR CODE", color = Color.LightGray, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(code, fontSize = 28.sp, fontWeight = FontWeight.Black, color = FlowAccent)
+            OutlinedButton(onClick = onOpenActivation) { Text("Open yt.be/activate") }
+        }
+        if (!message.isNullOrBlank()) {
+            Spacer(Modifier.height(12.dp))
+            Text(message, color = Color.LightGray)
+        }
+    }
+}
+
+@Composable
+private fun OnlineFeed(
+    videos: List<FlowVideo>,
+    loading: Boolean,
+    error: String?,
+    emptyMessage: String,
+    onVideoClick: (FlowVideo) -> Unit,
+    onRefresh: () -> Unit
+) {
+    when {
+        loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = FlowAccent)
+        }
+        error != null -> Column(
+            Modifier.fillMaxSize().padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(error, color = Color.LightGray)
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = onRefresh) { Text("Retry") }
+        }
+        videos.isEmpty() -> Column(
+            Modifier.fillMaxSize().padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(emptyMessage, color = Color.LightGray)
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(onClick = onRefresh) { Text("Refresh") }
+        }
+        else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item {
+                Text(
+                    "Explore",
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            items(videos, key = { it.id }) { video ->
+                OnlineVideoRow(video) { onVideoClick(video) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnlineVideoRow(video: FlowVideo, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp)
+            .background(FlowSurface, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(width = 112.dp, height = 68.dp).background(Color(0xFF283449), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.PlayArrow, contentDescription = "Play " + video.title, tint = Color.White, modifier = Modifier.size(32.dp))
+        }
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(video.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(5.dp))
+            Text(
+                listOfNotNull(video.channelTitle, video.durationMs?.let(::formatDuration)).joinToString(" • "),
+                color = Color.LightGray,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (video.isLive || video.isShort) {
+                Text(if (video.isLive) "LIVE" else "SHORT", color = FlowAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountScreen(
+    signedIn: Boolean,
+    signInMessage: String?,
+    onConnect: () -> Unit,
+    onOpenActivation: () -> Unit,
+    onSignOut: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(22.dp)) {
+        Text("Me", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(18.dp))
+        Text(if (signedIn) "YouTube account connected" else "Not connected", color = Color.LightGray)
+        Spacer(Modifier.height(14.dp))
+        if (signedIn) {
+            Button(onClick = onSignOut) { Text("Disconnect account") }
+        } else {
+            Button(onClick = onConnect) { Text("Connect YouTube") }
+            OutlinedButton(onClick = onOpenActivation) { Text("Open activation page") }
+        }
+        if (!signInMessage.isNullOrBlank()) {
+            Spacer(Modifier.height(12.dp))
+            Text(signInMessage, color = Color.LightGray)
+        }
+        Spacer(Modifier.height(24.dp))
+        Text("Flow settings", fontWeight = FontWeight.Bold)
+        Text("Playback engine: Media3", color = Color.LightGray, modifier = Modifier.padding(top = 8.dp))
+        Text("Online services: NewTube MediaServiceCore", color = Color.LightGray, modifier = Modifier.padding(top = 4.dp))
+        Text("Downloads and full background playback are still being integrated.", color = Color.LightGray, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -220,66 +492,67 @@ private fun PermissionPrompt(onGrant: () -> Unit, requested: Boolean) {
 }
 
 @Composable
-private fun VideoRow(video: DeviceVideo, onClick: () -> Unit) {
+private fun LocalVideoRow(video: DeviceVideo, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp)
             .background(FlowSurface, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            Modifier.size(width = 112.dp, height = 68.dp).background(Color(0xFF283449), RoundedCornerShape(8.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Default.PlayArrow, contentDescription = "Play ${video.title}", tint = Color.White, modifier = Modifier.size(32.dp))
+        Box(Modifier.size(width = 112.dp, height = 68.dp).background(Color(0xFF283449), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.PlayArrow, contentDescription = "Play " + video.title, tint = Color.White, modifier = Modifier.size(32.dp))
         }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(video.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(5.dp))
-            Text("${formatDuration(video.durationMs)}  •  ${formatBytes(video.sizeBytes)}", color = Color.LightGray, fontSize = 12.sp)
+            Text(formatDuration(video.durationMs) + " • " + formatBytes(video.sizeBytes), color = Color.LightGray, fontSize = 12.sp)
         }
     }
 }
 
 @Composable
-private fun WatchLocalVideo(video: DeviceVideo, onBack: () -> Unit) {
+private fun WatchVideo(title: String, uri: Uri, footer: String, onBack: () -> Unit) {
     val context = LocalContext.current
-    val player = remember(video.uri) {
+    val player = remember(uri) {
         ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(video.uri))
+            setMediaItem(MediaItem.fromUri(uri))
             prepare()
             playWhenReady = true
         }
     }
-    DisposableEffect(player) {
-        onDispose { player.release() }
-    }
+    DisposableEffect(player) { onDispose { player.release() } }
     Column(Modifier.fillMaxSize().background(Color.Black)) {
-        Row(
-            Modifier.fillMaxWidth().background(FlowBackground).clickable(onClick = onBack).padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(Modifier.fillMaxWidth().background(FlowBackground).clickable(onClick = onBack).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.ArrowBack, contentDescription = "Back")
-            Text("  ${video.title}", maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+            Text("  " + title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
         }
         AndroidView(
-            factory = { viewContext ->
-                PlayerView(viewContext).apply {
-                    this.player = player
-                    useController = true
-                    setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-                }
-            },
+            factory = { viewContext -> PlayerView(viewContext).apply {
+                this.player = player
+                useController = true
+                setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+            } },
             update = { it.player = player },
             modifier = Modifier.fillMaxWidth().weight(1f)
         )
-        Text(
-            "Playing from device storage",
-            color = Color.LightGray,
-            modifier = Modifier.fillMaxWidth().background(FlowBackground).padding(14.dp),
-            fontSize = 12.sp
-        )
+        Text(footer, color = Color.LightGray, modifier = Modifier.fillMaxWidth().background(FlowBackground).padding(14.dp), fontSize = 12.sp)
     }
+}
+
+@Composable
+private fun WatchOnlineVideo(video: FlowVideo, stream: ResolvedStream, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val player = remember(stream.uri) {
+        ExoPlayer.Builder(context).build().apply {
+            val builder = MediaItem.Builder().setUri(stream.uri)
+            if (!stream.mimeType.isNullOrBlank()) builder.setMimeType(stream.mimeType)
+            setMediaItem(builder.build())
+            prepare()
+            playWhenReady = true
+        }
+    }
+    DisposableEffect(player) { onDispose { player.release() } }
+    WatchVideo(video.title, Uri.parse(stream.uri), "Online stream • " + (stream.mimeType ?: "direct"), onBack)
 }
 
 @Composable
@@ -289,22 +562,26 @@ private fun CenterMessage(message: String) {
     }
 }
 
-private fun hasVideoPermission(context: Context): Boolean =
-    ContextCompat.checkSelfPermission(context, videoPermission()) == PackageManager.PERMISSION_GRANTED
+private fun hasVideoPermission(context: Context): Boolean {
+    val full = ContextCompat.checkSelfPermission(context, videoPermission()) == PackageManager.PERMISSION_GRANTED
+    val selected = Build.VERSION.SDK_INT >= 34 &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
+    return full || selected
+}
+
+private fun videoPermissions(): Array<String> = when {
+    Build.VERSION.SDK_INT >= 34 -> arrayOf(Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+    Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_VIDEO)
+    else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+}
 
 private fun videoPermission(): String =
-    if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO
-    else Manifest.permission.READ_EXTERNAL_STORAGE
+    if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
 
 private fun queryDeviceVideos(context: Context): List<DeviceVideo> {
     val collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-    val projection = arrayOf(
-        MediaStore.Video.Media._ID,
-        MediaStore.Video.Media.DISPLAY_NAME,
-        MediaStore.Video.Media.DURATION,
-        MediaStore.Video.Media.SIZE
-    )
-    val sortOrder = "${MediaStore.Video.Media.DATE_ADDED} DESC"
+    val projection = arrayOf(MediaStore.Video.Media._ID, MediaStore.Video.Media.DISPLAY_NAME, MediaStore.Video.Media.DURATION, MediaStore.Video.Media.SIZE)
+    val sortOrder = MediaStore.Video.Media.DATE_ADDED + " DESC"
     val result = mutableListOf<DeviceVideo>()
     context.contentResolver.query(collection, projection, null, null, sortOrder)?.use { cursor ->
         val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
@@ -330,8 +607,7 @@ private fun formatDuration(ms: Long): String {
     val hours = totalSeconds / 3600
     val minutes = (totalSeconds % 3600) / 60
     val seconds = totalSeconds % 60
-    return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, seconds)
-    else "%d:%02d".format(minutes, seconds)
+    return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, seconds) else "%d:%02d".format(minutes, seconds)
 }
 
 private fun formatBytes(bytes: Long): String = when {
