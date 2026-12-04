@@ -184,7 +184,6 @@ class FlowDownloadRepository(context: Context) {
     }
 
     fun retry(info: WorkInfo): UUID {
-        val input = info.progress.takeIf { it.keyValueMap.isNotEmpty() } ?: info.tags.let { info.inputData }
         val request = OneTimeWorkRequestBuilder<FlowDownloadWorker>()
             .setInputData(info.inputData)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
